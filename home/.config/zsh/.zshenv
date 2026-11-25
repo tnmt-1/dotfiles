@@ -60,3 +60,7 @@ fi
 if [[ -f "$ZDOTDIR/.zshenv.local" ]]; then
   source "$ZDOTDIR/.zshenv.local"
 fi
+
+# ---------- t3 code ----------
+export T3CODE_TELEMETRY_ENABLED=false
+export T3CODE_OTEL_SDK_DISABLED=true
