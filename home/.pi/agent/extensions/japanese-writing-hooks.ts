@@ -8,7 +8,7 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 /**
  * pi 用 日本語ライティングフック
  * ~/.omp/agent/extensions/japanese-writing-hooks.ts (oh-my-pi拡張) の pi 移植版。
- * Claude Code用の ~/.claude/hooks/japanese-writing-hook.ts も同じ処理をする。
+ * Claude Code用の ~/.agents/hooks/japanese-writing-hook.ts も同じ処理をする。
  *
  * 文体の方針はAGENTS.mdに書き、この拡張は次だけを受け持つ:
  *   - 直訳造語の一覧をシステムプロンプトへ足す
