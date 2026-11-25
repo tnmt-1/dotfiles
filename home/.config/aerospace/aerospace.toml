@@ -322,6 +322,16 @@ run = 'move-node-to-workspace 2'
 if.app-id = 'dev.zellij.Zellij'
 run = 'move-node-to-workspace 2'
 
+# T3 Code → workspace 2
+[[on-window-detected]]
+if.app-id = 'com.t3tools.t3code'
+run = 'move-node-to-workspace 2'
+
+# Orca → workspace 2
+[[on-window-detected]]
+if.app-id = 'com.stablyai.orca'
+run = 'move-node-to-workspace 2'
+
 # VS Code → workspace 3
 [[on-window-detected]]
 if.app-id = 'com.microsoft.VSCode'
