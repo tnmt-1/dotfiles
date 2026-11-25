@@ -28,7 +28,7 @@ interface NoslopCustomRule {
 	hint?: string;
 }
 
-async function buildNgWordsPolicy(): Promise<string | undefined> {
+export async function buildNgWordsPolicy(): Promise<string | undefined> {
 	let config: { custom?: NoslopCustomRule[] };
 	try {
 		config = Bun.TOML.parse(await Bun.file(NOSLOP_CONFIG_PATH).text()) as { custom?: NoslopCustomRule[] };
@@ -43,7 +43,7 @@ async function buildNgWordsPolicy(): Promise<string | undefined> {
 	return `## 直訳造語\n\n次の語は英語の直訳から作った造語なので使わず、右の言い換えを使う。\n\n${lines.join("\n")}\n`;
 }
 
-function hasUnclosedFence(text: string): boolean {
+export function hasUnclosedFence(text: string): boolean {
 	let fenceChar: string | undefined;
 	let fenceLength = 0;
 
@@ -80,7 +80,7 @@ interface BriefReport {
 	}[];
 }
 
-function findNoslopIssues(text: string, cwd: string | undefined): string[] {
+export function findNoslopIssues(text: string, cwd: string | undefined): string[] {
 	const stdout = runNoslop(
 		["check", "-", "--stdin-filename", "reply.md", "--report", "brief", "--format", "json", "--include", "lists,tables"],
 		cwd,
