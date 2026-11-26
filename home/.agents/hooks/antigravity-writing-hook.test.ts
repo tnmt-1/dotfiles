@@ -155,7 +155,13 @@ describe("readLastAssistantText", () => {
 });
 
 describe("handleStop", () => {
-	test("textlintとnoslopの指摘があればcontinueと指摘内容を返す", async () => {
+	const stop = (transcriptPath: string | undefined, dir: string, extra: object = {}) =>
+		handleStop(
+			JSON.stringify({ conversationId: "conv1", transcriptPath, continuationActive: false, terminationReason: "NO_TOOL_CALL", cwd: dir, ...extra }),
+			dir,
+		);
+
+	test("指摘があれば書き直しを求めず、会話ごとにためて次のPreInvocationへ渡す", async () => {
 		const dir = tempDir();
 		const transcriptPath = writeTranscript(dir, [
 			{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "教えて" },
@@ -166,84 +172,49 @@ describe("handleStop", () => {
 				content: "設定を確認することができます。生値を使って処理します。",
 			},
 		]);
-		const result = await handleStop(
-			JSON.stringify({ transcriptPath, continuationActive: false, terminationReason: "NO_TOOL_CALL", cwd: dir }),
-		);
-		expect(result).toMatchObject({ decision: "continue" });
-		const reason = (result as { reason?: string }).reason ?? "";
-		expect(reason).toContain("ja-no-redundant-expression");
-		expect(reason).toContain("JA01");
+		expect(await stop(transcriptPath, dir)).toEqual({});
+		const pending = popPending(dir, "conv1") ?? "";
+		expect(pending).toStartWith("## 前の回答で見つかった日本語の指摘");
+		expect(pending).toContain("前の回答は書き直さず");
+		expect(pending).toContain("ja-no-redundant-expression");
+		expect(pending).toContain("JA01");
+		expect(popPending(dir, "conv2")).toBeUndefined();
 	});
 
-	test("textlintの指摘だけでもcontinueを返す", async () => {
-		const dir = tempDir();
-		const transcriptPath = writeTranscript(dir, [
-			{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "教えて" },
-			{ step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "手順を確認することができます。" },
-		]);
-		const result = await handleStop(
-			JSON.stringify({ transcriptPath, continuationActive: false, terminationReason: "NO_TOOL_CALL", cwd: dir }),
-		);
-		expect(result).toMatchObject({ decision: "continue" });
-		expect((result as { reason?: string }).reason).toContain("ja-no-redundant-expression");
-	});
-
-	test("指摘がない自然な日本語なら空オブジェクトを返す", async () => {
+	test("指摘がない自然な日本語なら何もためない", async () => {
 		const dir = tempDir();
 		const transcriptPath = writeTranscript(dir, [
 			{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "教えて" },
 			{ step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "作業を完了しました。変更したファイルはありません。" },
 		]);
-		const result = await handleStop(
-			JSON.stringify({ transcriptPath, continuationActive: false, terminationReason: "NO_TOOL_CALL", cwd: dir }),
-		);
-		expect(result).toEqual({});
+		expect(await stop(transcriptPath, dir)).toEqual({});
+		expect(popPending(dir, "conv1")).toBeUndefined();
 	});
 
-	test("continuationActiveがtrueなら指摘があっても空オブジェクトを返す", async () => {
-		const dir = tempDir();
-		const transcriptPath = writeTranscript(dir, [
-			{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "教えて" },
-			{ step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "手順を確認することができます。生値です。" },
-		]);
-		const result = await handleStop(
-			JSON.stringify({ transcriptPath, continuationActive: true, terminationReason: "NO_TOOL_CALL", cwd: dir }),
-		);
-		expect(result).toEqual({});
-	});
-
-	test("terminationReasonがNO_TOOL_CALL以外なら空オブジェクトを返す", async () => {
+	test("terminationReasonがNO_TOOL_CALL以外、conversationIdなしのときはためない", async () => {
 		const dir = tempDir();
 		const transcriptPath = writeTranscript(dir, [
 			{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "教えて" },
 			{ step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "手順を確認することができます。" },
 		]);
 		for (const terminationReason of ["ERROR", "USER_CANCELED", "MAX_INVOCATIONS"]) {
-			const result = await handleStop(
-				JSON.stringify({ transcriptPath, continuationActive: false, terminationReason, cwd: dir }),
-			);
-			expect(result).toEqual({});
+			expect(await stop(transcriptPath, dir, { terminationReason })).toEqual({});
 		}
+		expect(await stop(transcriptPath, dir, { conversationId: undefined })).toEqual({});
+		expect(popPending(dir, "conv1")).toBeUndefined();
 	});
 
-	test("制御応答のみ・日本語なし・transcriptPathなしの場合は空オブジェクトを返す", async () => {
+	test("制御応答のみ・日本語なし・transcriptPathなしの場合はためない", async () => {
 		const dir = tempDir();
 		for (const content of ["NO_REPLY", "HEARTBEAT_OK", "ROUTINE_OK blog-watch", "ROUTINE_OK 朝の点検", "Done."]) {
 			const transcriptPath = writeTranscript(dir, [
 				{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "確認" },
 				{ step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content },
 			]);
-			const result = await handleStop(
-				JSON.stringify({ transcriptPath, continuationActive: false, terminationReason: "NO_TOOL_CALL", cwd: dir }),
-			);
-			expect(result).toEqual({});
+			expect(await stop(transcriptPath, dir)).toEqual({});
 		}
-
-		expect(await handleStop(JSON.stringify({ continuationActive: false, terminationReason: "NO_TOOL_CALL" }))).toEqual({});
-		expect(
-			await handleStop(
-				JSON.stringify({ transcriptPath: join(dir, "not-found.jsonl"), continuationActive: false, terminationReason: "NO_TOOL_CALL" }),
-			),
-		).toEqual({});
+		expect(await stop(undefined, dir)).toEqual({});
+		expect(await stop(join(dir, "not-found.jsonl"), dir)).toEqual({});
+		expect(popPending(dir, "conv1")).toBeUndefined();
 	});
 });

@@ -5,7 +5,7 @@
  * 文体の方針はAGENTS.md(~/.claude/CLAUDE.md)に書き、このフックは次だけを受け持つ:
  *
  *   bun japanese-writing-hook.ts prompt    # UserPromptSubmit: 直訳造語の一覧とtextlintの方針をコンテキストに注入
- *   bun japanese-writing-hook.ts stop      # Stop: 最終回答をnoslopで検査し、重い指摘があれば書き直しを要求
+ *   bun japanese-writing-hook.ts stop      # Stop: 最終回答をnoslopで検査し、重い指摘を次のpromptで渡すためにためる
  *   bun japanese-writing-hook.ts posttool  # PostToolUse(Write|Edit): 書き込んだファイルの指摘をnoslopとtextlintから渡す
  *
  * textlintの検査は、隣の textlint/ にある。textlintとプラグインは textlint/node_modules に入れる（cd textlint && bun install）。
@@ -14,13 +14,42 @@
  * idがJAで始まる[[custom]]のnameがNG語、hintが言い換え。
  */
 
-import { homedir } from "node:os";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ChangedLines, lintChangedFile } from "./textlint/textlint";
 
 const NOSLOP_CONFIG_PATH = join(homedir(), ".config", "noslop", "config.toml");
 const NG_WORD_RULE_PREFIX = "JA";
 const JAPANESE_TEXT = /[\u3040-\u30ff\u3400-\u9fff]/u;
+// \u5b9a\u6642\u5b9f\u884c\u306a\u3069\u3067\u8fd4\u3059\u5236\u5fa1\u7528\u306e\u5fdc\u7b54\u3002\u672c\u6587\u3067\u306f\u306a\u3044\u306e\u3067\u691c\u67fb\u3057\u306a\u3044
+export const CONTROL_REPLY = /^(?:NO_REPLY|HEARTBEAT_OK|ROUTINE_OK(?:[ \t].*)?)$/u;
+const CLAUDE_PENDING_DIR = join(tmpdir(), "claude-writing-hook");
+const SEPARATOR = "\n\n";
+
+// \u6b21\u306e\u30bf\u30fc\u30f3\u3078\u6e21\u3059\u6307\u6458\u3092\u3001\u30bb\u30c3\u30b7\u30e7\u30f3\uff08\u4f1a\u8a71\uff09\u3054\u3068\u306e\u30d5\u30a1\u30a4\u30eb\u306b\u305f\u3081\u308b
+function pendingPath(dir: string, sessionId: string): string {
+	return join(dir, `${sessionId.replace(/[^\w-]/gu, "_")}.txt`);
+}
+
+export function pushPending(dir: string, sessionId: string, text: string): void {
+	mkdirSync(dir, { recursive: true });
+	const path = pendingPath(dir, sessionId);
+	appendFileSync(path, existsSync(path) ? `${SEPARATOR}${text}` : text);
+}
+
+export function popPending(dir: string, sessionId: string): string | undefined {
+	const path = pendingPath(dir, sessionId);
+	if (!existsSync(path)) return undefined;
+	const text = readFileSync(path, "utf8");
+	rmSync(path, { force: true });
+	return text.trim() ? text : undefined;
+}
+
+// \u524d\u306e\u56de\u7b54\u306e\u6307\u6458\u3092\u3001\u6b21\u306e\u30bf\u30fc\u30f3\u3067\u30e2\u30c7\u30eb\u306b\u3060\u3051\u6e21\u3059\u6587\u9762\u306b\u3059\u308b
+export function buildCarryOverContext(issues: string[]): string {
+	return `## \u524d\u306e\u56de\u7b54\u3067\u898b\u3064\u304b\u3063\u305f\u65e5\u672c\u8a9e\u306e\u6307\u6458\n\n\u524d\u306e\u56de\u7b54\u306f\u66f8\u304d\u76f4\u3055\u305a\u3001\u30e6\u30fc\u30b6\u30fc\u306b\u3082\u3053\u306e\u6307\u6458\u306b\u89e6\u308c\u305a\u3001\u3053\u306e\u56de\u7b54\u304b\u3089\u76f4\u3059\u3002\n${issues.map((issue) => `- ${issue}`).join("\n")}`;
+}
 
 interface NoslopCustomRule {
 	id?: string;
@@ -109,7 +138,7 @@ export function findNoslopIssues(text: string, cwd: string | undefined): string[
 interface HookInput {
 	cwd?: string;
 	prompt?: string;
-	stop_hook_active?: boolean;
+	session_id?: string;
 	last_assistant_message?: string;
 	transcript_path?: string;
 }
@@ -167,28 +196,40 @@ export function buildPromptContext(ngWordsPolicy: string | undefined): string {
 	return [ngWordsPolicy, TEXTLINT_POLICY].filter(Boolean).join("\n");
 }
 
-async function handlePromptSubmit(): Promise<void> {
+// 発言のたびの方針に、前の回答でためた指摘があれば加える。渡した指摘は消す
+export function promptSubmitContext(raw: string, dir: string, ngWordsPolicy: string | undefined): string {
+	let sessionId: unknown;
+	try {
+		sessionId = (JSON.parse(raw) as { session_id?: unknown }).session_id;
+	} catch {
+		sessionId = undefined;
+	}
+	const pending = typeof sessionId === "string" && sessionId ? popPending(dir, sessionId) : undefined;
+	return [buildPromptContext(ngWordsPolicy), pending].filter(Boolean).join("\n");
+}
+
+async function handlePromptSubmit(raw: string): Promise<void> {
 	console.log(
 		JSON.stringify({
 			suppressOutput: true,
 			hookSpecificOutput: {
 				hookEventName: "UserPromptSubmit",
-				additionalContext: buildPromptContext(await buildNgWordsPolicy()),
+				additionalContext: promptSubmitContext(raw, CLAUDE_PENDING_DIR, await buildNgWordsPolicy()),
 			},
 		}),
 	);
 }
 
-async function handleStop(raw: string): Promise<void> {
+// Stop: 最終回答を検査し、指摘をセッションごとにためる。書き直しは求めず、何も出力しない（D-0876）。
+// ためた指摘は次のUserPromptSubmitでpromptSubmitContextが渡す
+export async function handleStop(raw: string, dir: string = CLAUDE_PENDING_DIR): Promise<void> {
 	let input: HookInput;
 	try {
 		input = JSON.parse(raw) as HookInput;
 	} catch {
 		return;
 	}
-
-	// 二重発火(この検査が要求した書き直し後のStop)では再検査しない
-	if (input.stop_hook_active === true) return;
+	if (typeof input.session_id !== "string" || !input.session_id) return;
 
 	// Stop時点ではトランスクリプトへの書き込みが間に合わず、1つ前の回答を読むことがある。
 	// 入力に含まれる last_assistant_message を優先する。
@@ -198,18 +239,13 @@ async function handleStop(raw: string): Promise<void> {
 			: input.transcript_path
 				? await readLastAssistantText(input.transcript_path)
 				: "";
-	if (!JAPANESE_TEXT.test(text)) return;
+	if (!JAPANESE_TEXT.test(text) || CONTROL_REPLY.test(text.trim())) return;
 
 	const issues = findNoslopIssues(text, input.cwd);
 	if (hasUnclosedFence(text)) issues.unshift("コードフェンスが閉じていない");
 	if (issues.length === 0) return;
 
-	console.log(
-		JSON.stringify({
-			decision: "block",
-			reason: `回答を確定しないでください。次の問題だけを修正し、内容を増やさずに回答全体を書き直してください。検出した問題:\n${issues.map((issue) => `- ${issue}`).join("\n")}`,
-		}),
-	);
+	pushPending(dir, input.session_id, buildCarryOverContext(issues));
 }
 
 interface PostToolInput {
@@ -297,7 +333,7 @@ if (import.meta.main) {
 
 	const mode = process.argv[2];
 	if (mode === "prompt") {
-		await handlePromptSubmit();
+		await handlePromptSubmit(await Bun.stdin.text());
 	} else if (mode === "stop") {
 		await handleStop(await Bun.stdin.text());
 	} else if (mode === "posttool") {

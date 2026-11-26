@@ -5,7 +5,7 @@
  *   bun antigravity-writing-hook.ts session    # SessionStart: 直訳造語の一覧とtextlintの方針を注入する。
  *   bun antigravity-writing-hook.ts posttool   # PostToolUse: 書き込んだファイルを検査し、指摘をためる。
  *   bun antigravity-writing-hook.ts preinvoke  # PreInvocation: ためた指摘をシステムメッセージで渡す。
- *   bun antigravity-writing-hook.ts stop       # Stop: 最終回答をtextlintとnoslopで検査し、指摘があれば書き直しを求める。
+ *   bun antigravity-writing-hook.ts stop       # Stop: 最終回答をtextlintとnoslopで検査し、指摘をためて次のPreInvocationで渡す。
  *
  * AntigravityのPostToolUseは出力をエージェントに渡せない（{}だけを返す）。
  * そのため指摘を会話ごとのファイルにため、次にモデルを呼ぶ前のPreInvocationで渡す。
@@ -13,20 +13,25 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+	buildCarryOverContext,
 	buildNgWordsPolicy,
 	buildPromptContext,
+	CONTROL_REPLY,
 	findNoslopIssues,
 	hasUnclosedFence,
+	popPending,
+	pushPending,
 	textlintReport,
 } from "./japanese-writing-hook";
+
+export { popPending, pushPending };
 import { type ChangedLines, lintChangedFile } from "./textlint/textlint";
 
 const PENDING_DIR = join(tmpdir(), "antigravity-writing-hook");
-const SEPARATOR = "\n\n";
 
 interface AgyInput {
 	conversationId?: string;
@@ -105,24 +110,6 @@ export function changedLinesFromAgyInput(input: AgyInput): Map<string, ChangedLi
 	return changed;
 }
 
-function pendingPath(dir: string, conversationId: string): string {
-	return join(dir, `${conversationId.replace(/[^\w-]/gu, "_")}.txt`);
-}
-
-export function pushPending(dir: string, conversationId: string, text: string): void {
-	mkdirSync(dir, { recursive: true });
-	const path = pendingPath(dir, conversationId);
-	appendFileSync(path, existsSync(path) ? `${SEPARATOR}${text}` : text);
-}
-
-export function popPending(dir: string, conversationId: string): string | undefined {
-	const path = pendingPath(dir, conversationId);
-	if (!existsSync(path)) return undefined;
-	const text = readFileSync(path, "utf8");
-	rmSync(path, { force: true });
-	return text.trim() ? text : undefined;
-}
-
 export function injectSystemMessage(text: string): { injectSteps: { systemMessage: { systemMessage: string } }[] } {
 	return { injectSteps: [{ systemMessage: { systemMessage: text } }] };
 }
@@ -147,7 +134,7 @@ async function handlePostTool(raw: string): Promise<void> {
 	const cwd = input.cwd ?? process.cwd();
 	const reports = [...changed.keys()].map((path) => noslopReport(path, cwd));
 	reports.push(await textlintReport(changed, cwd));
-	const text = reports.filter(Boolean).join(SEPARATOR);
+	const text = reports.filter(Boolean).join("\n\n");
 	if (text) pushPending(PENDING_DIR, input.conversationId, text);
 }
 
@@ -208,12 +195,10 @@ export function readLastAssistantText(transcriptPath: string): string {
 }
 
 const JAPANESE_TEXT = /[\u3040-\u30ff\u3400-\u9fff]/u;
-// 定時実行などで返す制御用の応答。本文ではないので検査しない
-const CONTROL_REPLY = /^(?:NO_REPLY|HEARTBEAT_OK|ROUTINE_OK(?:[ \t].*)?)$/u;
 
 interface StopInput {
+	conversationId?: string;
 	transcriptPath?: string;
-	continuationActive?: boolean;
 	terminationReason?: string;
 	cwd?: string;
 }
@@ -240,30 +225,25 @@ function safeNoslopIssues(text: string, cwd: string | undefined): string[] {
 	}
 }
 
-// Stop: 今のターンの最終回答をtextlintとnoslopで検査し、指摘があれば1回だけ書き直しを求める
-export async function handleStop(raw: string): Promise<object> {
+// Stop: 今のターンの最終回答をtextlintとnoslopで検査し、指摘を会話ごとにためる。書き直しは求めない（D-0876）。
+// ためた指摘は、書き込みの指摘と同じく次のPreInvocationでhandlePreInvocationが渡す
+export async function handleStop(raw: string, dir: string = PENDING_DIR): Promise<object> {
 	let input: StopInput;
 	try {
 		input = JSON.parse(raw) as StopInput;
 	} catch {
 		return {};
 	}
-	// このフックが求めた書き直しの後は再検査しない（無限ループを防ぐ）
-	if (input.continuationActive === true) return {};
+	if (!input.conversationId || !input.transcriptPath) return {};
 	if (input.terminationReason && input.terminationReason !== "NO_TOOL_CALL") return {};
-	if (!input.transcriptPath) return {};
 
 	const text = readLastAssistantText(input.transcriptPath).trim();
 	if (!text || CONTROL_REPLY.test(text) || !JAPANESE_TEXT.test(text)) return {};
 
 	const issues = [...(await textlintReplyIssues(text)), ...safeNoslopIssues(text, input.cwd)];
 	if (hasUnclosedFence(text)) issues.unshift("コードフェンスが閉じていない");
-	if (issues.length === 0) return {};
-
-	return {
-		decision: "continue",
-		reason: `直前の回答の日本語に次の問題があります。この問題だけを直し、内容を増やさずに回答全体を書き直してください。書き直した回答には、検査の結果や直したことへの言及を含めないでください。\n${issues.map((issue) => `- ${issue}`).join("\n")}`,
-	};
+	if (issues.length > 0) pushPending(dir, input.conversationId, buildCarryOverContext(issues));
+	return {};
 }
 
 if (import.meta.main) {

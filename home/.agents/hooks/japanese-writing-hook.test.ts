@@ -2,7 +2,14 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPromptContext, changedLinesFromHookInput, mergePostToolContext, textlintReport } from "./japanese-writing-hook";
+import {
+	buildPromptContext,
+	changedLinesFromHookInput,
+	handleStop,
+	mergePostToolContext,
+	promptSubmitContext,
+	textlintReport,
+} from "./japanese-writing-hook";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -76,5 +83,36 @@ describe("buildPromptContext", () => {
 		const context = buildPromptContext("## 直訳造語\n");
 		expect(context).toStartWith("## 直訳造語\n\n## 日本語の表記(textlintで検査する)");
 		expect(buildPromptContext(undefined)).toStartWith("## 日本語の表記(textlintで検査する)");
+	});
+});
+
+describe("handleStop と promptSubmitContext", () => {
+	const tempDir = () => {
+		const dir = mkdtempSync(join(tmpdir(), "jwh-carry-"));
+		dirs.push(dir);
+		return dir;
+	};
+	const stopInput = (sessionId: string, text: string) =>
+		JSON.stringify({ session_id: sessionId, last_assistant_message: text, stop_hook_active: false });
+
+	test("Stopは書き直しを求めず何も出力しない。指摘はセッションごとにため、次の発言で1回だけ渡す", async () => {
+		const dir = tempDir();
+		expect(await handleStop(stopInput("s1", "設定を確認することができます。生値を使って処理します。"), dir)).toBeUndefined();
+
+		expect(promptSubmitContext(JSON.stringify({ session_id: "s2" }), dir, "## 直訳造語\n")).not.toContain("前の回答");
+		const context = promptSubmitContext(JSON.stringify({ session_id: "s1" }), dir, "## 直訳造語\n");
+		expect(context).toStartWith("## 直訳造語\n");
+		expect(context).toContain("## 前の回答で見つかった日本語の指摘");
+		expect(context).toContain("前の回答は書き直さず");
+		expect(context).toContain("JA01");
+		expect(promptSubmitContext(JSON.stringify({ session_id: "s1" }), dir, undefined)).not.toContain("前の回答");
+	});
+
+	test("指摘がない回答、日本語のない回答、制御応答では何もためない", async () => {
+		const dir = tempDir();
+		for (const text of ["作業を完了しました。変更したファイルはありません。", "Done.", "ROUTINE_OK 朝の点検"]) {
+			await handleStop(stopInput("s1", text), dir);
+		}
+		expect(promptSubmitContext(JSON.stringify({ session_id: "s1" }), dir, undefined)).not.toContain("前の回答");
 	});
 });
