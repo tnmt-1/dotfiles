@@ -5,7 +5,7 @@
  * 特定のファイルのテストだけを実行して、既存のテストを壊したことに気づかなかったことが複数回あったため。
  *
  * - edit / write で .py を変更する直前に、そのリポジトリの .py の中身のハッシュ（変更前）を取る
- * - 応答を終える直前（agent_before_settle）に、いまのハッシュを取り、test_failures.sh の実行記録
+ * - 応答を終える直前（agent_before_settle）に、いまのハッシュを取り、record_test_failures.sh の実行記録
  *   （/tmp/test-failures-runs/runs.tsv）と照らす
  *   - いまのハッシュで実行した記録（実装後）があるか
  *   - 変更前のハッシュで、同じコマンドを実行した記録（実装前）があるか
@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 const RUNS_FILE = "/tmp/test-failures-runs/runs.tsv";
-const SCRIPT = "~/.pi/agent/skills/python/scripts/test_failures.sh";
+const SCRIPT = "~/projects/cdm/.omp/skills/cdm-mode/scripts/record_test_failures.sh";
 // test_failures.sh の code_hash と同じコマンドにする
 const CODE_HASH = "git ls-files -z --cached --others --exclude-standard -- '*.py' | xargs -0 shasum 2>/dev/null | shasum | cut -d' ' -f1";
 const MAX_CONTINUES = 2;
