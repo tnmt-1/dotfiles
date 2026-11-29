@@ -15,8 +15,8 @@ import {
   searchPath,
   threadPath,
   type Fetcher,
-  type OrcaRunner,
 } from "./reddit-search.ts";
+import { orcaBrowser, type CliRunner } from "../../ade-browser/scripts/ade-browser.ts";
 
 const fixture = (name: string) => Bun.file(new URL(`../fixtures/${name}`, import.meta.url)).json();
 const searchHtml = await Bun.file(new URL("../fixtures/reddit-search-claudeai-skills-new.html", import.meta.url)).text();
@@ -208,7 +208,7 @@ describe("readPost", () => {
 describe("browserFetcher", () => {
   const fakeOrca = (evalResult: unknown) => {
     const calls: string[][] = [];
-    const run: OrcaRunner = async (args) => {
+    const run: CliRunner = async (args) => {
       calls.push(args);
       if (args[0] === "tab" && args[1] === "create") return { browserPageId: "page-1" };
       if (args[0] === "eval") return { result: JSON.stringify(evalResult) };
@@ -219,7 +219,7 @@ describe("browserFetcher", () => {
 
   test("Redditのタブを開き、ページ内のfetchで読み、最後にタブを閉じる", async () => {
     const { run, calls } = fakeOrca({ status: 200, text: '{"kind":"Listing"}' });
-    const result = await browserFetcher(run, async (fetch) => fetch("/search.json?q=a"));
+    const result = await browserFetcher(orcaBrowser(run), async (fetch) => fetch("/search.json?q=a"));
     expect(result).toEqual({ status: 200, text: '{"kind":"Listing"}' });
     expect(calls[0]).toEqual(["tab", "create", "--url", "https://www.reddit.com/robots.txt"]);
     const evalCall = calls.find((c) => c[0] === "eval")!;
@@ -232,7 +232,7 @@ describe("browserFetcher", () => {
   test("途中で失敗してもタブを閉じる", async () => {
     const { run, calls } = fakeOrca({});
     await expect(
-      browserFetcher(run, async () => {
+      browserFetcher(orcaBrowser(run), async () => {
         throw new Error("boom");
       }),
     ).rejects.toThrow("boom");

@@ -1,8 +1,13 @@
 #!/usr/bin/env bun
-// Read-only Reddit CLI that searches and reads posts through Orca's built-in browser.
+// Read-only Reddit CLI that searches and reads posts through the ADE's built-in browser.
 // Reddit refuses logged-out requests from plain HTTP clients, so each request runs as fetch() inside a logged-in tab.
 
-const ORCA = process.env.ORCA_CLI_COMMAND || "orca";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { BROWSER_HELP, browserFor, chooseBrowser, withTab, type Browser } from "../../ade-browser/scripts/ade-browser.ts";
+
+const SESSION = "reddit-search";
+export const DEFAULT_PROFILE = join(homedir(), ".agent-browser", "profiles", "reddit-search");
 const ORIGIN = "https://www.reddit.com";
 const TAB_URL = `${ORIGIN}/robots.txt`;
 const DEFAULT_LIMIT = 10;
@@ -193,7 +198,7 @@ export function classify(status: number, text: string): Status {
   return "error";
 }
 
-// ---- fetching through Orca's browser -----------------------------------
+// ---- fetching through the browser ----------------------------------------
 
 // Fetches a www.reddit.com path and returns the HTTP status and body.
 export type Fetcher = (path: string) => Promise<{ status: number; text: string }>;
@@ -205,7 +210,7 @@ async function getText(fetcher: Fetcher, path: string): Promise<string> {
       return text;
     case "blocked":
       throw new Error(
-        "Redditに拒否されました（ログインしていない可能性があります）。`reddit-search login`でOrcaのブラウザからログインしてから、もう一度実行してください。",
+        "Redditに拒否されました（ログインしていない可能性があります）。`reddit-search login`でログインしてから、もう一度実行してください。",
       );
     case "rate-limit":
       throw new Error("Redditのレート制限に達しました。しばらく待ってから実行してください。");
@@ -238,46 +243,23 @@ export async function readPost(fetcher: Fetcher, url: string, options: ThreadOpt
   return fromThread(JSON.parse(await getText(fetcher, threadPath(postId(url), options))), options);
 }
 
-// Runs one orca command and returns `result` from its JSON output.
-export type OrcaRunner = (args: string[]) => Promise<any>;
-
-export const orcaRunner: OrcaRunner = async (args) => {
-  const proc = Bun.spawn([ORCA, ...args, "--json"], { stdout: "pipe", stderr: "pipe" });
-  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-  await proc.exited;
-  let parsed: any;
-  try {
-    parsed = JSON.parse(out);
-  } catch {
-    throw new Error(`orcaの出力を読めませんでした（${args.slice(0, 2).join(" ")}）: ${(err || out).trim().slice(0, 500)}`);
-  }
-  if (!parsed.ok) throw new Error(`orca ${args.slice(0, 2).join(" ")}が失敗しました: ${JSON.stringify(parsed.error ?? err.trim())}`);
-  return parsed.result;
-};
-
 // The tab sits on the light robots.txt page, but Reddit blocks requests whose referrer is robots.txt,
 // so each fetch sends the home page as its referrer.
 const pageFetch = (path: string) =>
-  `(async () => { const r = await fetch(${JSON.stringify(path)}, { credentials: "include", referrer: "${ORIGIN}/" }); return JSON.stringify({ status: r.status, text: await r.text() }); })()`;
+  `fetch(${JSON.stringify(path)}, { credentials: "include", referrer: "${ORIGIN}/" }).then(async (r) => ({ status: r.status, text: await r.text() }))`;
 
 // Opens a background www.reddit.com tab, lets `work` fetch through it, and always closes the tab.
-export async function browserFetcher<T>(run: OrcaRunner, work: (fetcher: Fetcher) => Promise<T>): Promise<T> {
-  const page: string = (await run(["tab", "create", "--url", TAB_URL])).browserPageId;
-  try {
-    await run(["wait", "--page", page, "--load", "load"]);
-    return await work(async (path) => JSON.parse((await run(["eval", "--page", page, "--expression", pageFetch(path)])).result));
-  } finally {
-    await run(["tab", "close", "--page", page]).catch(() => {});
-  }
+export async function browserFetcher<T>(browser: Browser, work: (fetcher: Fetcher) => Promise<T>): Promise<T> {
+  return withTab(browser, TAB_URL, (tab) => work((path) => tab.eval(pageFetch(path))));
 }
 
 // ---- CLI ----------------------------------------------------------------
 
 type Format = "json" | "text";
 export type Command =
-  | ({ name: "search"; format: Format } & SearchQuery)
-  | ({ name: "read-post"; url: string; format: Format } & ThreadOptions)
-  | { name: "login" }
+  | ({ name: "search"; format: Format; browser?: string } & SearchQuery)
+  | ({ name: "read-post"; url: string; format: Format; browser?: string } & ThreadOptions)
+  | { name: "login"; browser?: string }
   | { name: "help" };
 
 function oneOf<T extends string>(option: string, value: string, choices: readonly T[]): T {
@@ -302,6 +284,7 @@ export function parseArgs(argv: string[]): Command {
   let limit = DEFAULT_LIMIT;
   let comments = DEFAULT_COMMENTS;
   let depth = DEFAULT_DEPTH;
+  let browser: string | undefined;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     const value = () => {
@@ -317,18 +300,19 @@ export function parseArgs(argv: string[]): Command {
     else if (arg === "--limit") limit = count(arg, value(), MAX_LIMIT);
     else if (arg === "--comments") comments = count(arg, value(), 500);
     else if (arg === "--depth") depth = count(arg, value(), 10);
+    else if (arg === "--browser") browser = value();
     else if (arg.startsWith("-")) throw new Error(`不明なオプションです: ${arg}`);
     else positional.push(arg);
   }
   switch (name) {
     case "search":
       if (positional.length === 0) throw new Error("searchには検索クエリを渡してください");
-      return { name, query: positional.join(" "), subreddit, sort, time, limit, format };
+      return { name, query: positional.join(" "), subreddit, sort, time, limit, format, browser };
     case "read-post":
       if (positional.length !== 1) throw new Error("read-postには投稿のURLかIDを1つ渡してください");
-      return { name, url: positional[0], limit: comments, depth, format };
+      return { name, url: positional[0], limit: comments, depth, format, browser };
     case "login":
-      return { name };
+      return { name, browser };
     default:
       throw new Error(`不明なコマンドです: ${name}`);
   }
@@ -357,13 +341,16 @@ const HELP = `reddit-search: Redditを検索し、投稿とコメントを読む
 
 使い方:
   reddit-search search <クエリ...> [--subreddit NAME] [--sort ${SORTS.join("|")}]
-                [--time ${TIMES.join("|")}] [--limit N] [--text]
-  reddit-search read-post <URL|ID> [--comments N] [--depth N] [--text]
-  reddit-search login
+                [--time ${TIMES.join("|")}] [--limit N] [--browser MODE] [--text]
+  reddit-search read-post <URL|ID> [--comments N] [--depth N] [--browser MODE] [--text]
+  reddit-search login [--browser MODE]
 
-Orcaの組み込みブラウザでログインしたRedditのセッションを使う。
+ADEの組み込みブラウザでログインしたRedditのセッションを使う。
 ログインしていないと、Redditは "blocked by network security" で拒否する。
-`;
+
+${BROWSER_HELP}`;
+
+const browserOf = (flag: string | undefined) => browserFor(chooseBrowser(flag, process.env, DEFAULT_PROFILE), { session: SESSION });
 
 async function main(argv: string[]) {
   const cmd = parseArgs(argv);
@@ -372,19 +359,16 @@ async function main(argv: string[]) {
       process.stdout.write(HELP);
       return;
     case "login": {
-      const { browserPageId } = await orcaRunner(["tab", "create", "--url", `${ORIGIN}/login/`, "--focus"]);
-      console.log(
-        `Orcaのブラウザにログインページを開きました（browserPageId: ${browserPageId}）。そのタブでRedditにログインしてください。ログイン状態はOrcaのブラウザに残ります。`,
-      );
+      console.log(await browserOf(cmd.browser).openForLogin(`${ORIGIN}/login/`));
       return;
     }
     case "search": {
-      const posts = await browserFetcher(orcaRunner, (fetcher) => search(fetcher, cmd));
+      const posts = await browserFetcher(browserOf(cmd.browser), (fetcher) => search(fetcher, cmd));
       console.log(cmd.format === "text" ? posts.map(formatPost).join("\n\n====\n\n") : JSON.stringify(posts, null, 2));
       return;
     }
     case "read-post": {
-      const thread = await browserFetcher(orcaRunner, (fetcher) => readPost(fetcher, cmd.url, cmd));
+      const thread = await browserFetcher(browserOf(cmd.browser), (fetcher) => readPost(fetcher, cmd.url, cmd));
       console.log(cmd.format === "text" ? formatThread(thread) : JSON.stringify(thread, null, 2));
       return;
     }

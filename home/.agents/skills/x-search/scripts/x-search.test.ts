@@ -15,6 +15,7 @@ import {
   searchUrl,
   statusId,
 } from "./x-search.ts";
+import { agentBrowser } from "../../ade-browser/scripts/ade-browser.ts";
 
 const jack = await Bun.file(new URL("../fixtures/fxtwitter-jack-20.json", import.meta.url)).json();
 const nasa = await Bun.file(new URL("../fixtures/fxtwitter-nasa-2119136607009734978.json", import.meta.url)).json();
@@ -220,7 +221,9 @@ function fakeRunner(pages: { state: object; batches: object[][] }) {
     if (stdin!.includes("scrollBy")) return { result: true };
     return { result: pages.batches[Math.min(batch++, pages.batches.length - 1)] };
   };
-  return { run, calls };
+  // search drives the browser through ade-browser; these tests use its agent-browser backend over the fake.
+  const browser = (external = false) => agentBrowser(external ? { kind: "auto" } : { kind: "profile", path: DEFAULT_PROFILE }, run);
+  return { calls, browser };
 }
 
 const article = (n: number) => ({ userName: `U${n}@u${n}·1h`, time: `2026-11-0${n}T00:00:00.000Z`, href: `/u${n}/status/${n}`, text: `post ${n}` });
@@ -229,40 +232,40 @@ const noSleep = async () => {};
 
 describe("search", () => {
   test("スクロールして重複を除き、limit件で打ち切って、ブラウザを閉じる", async () => {
-    const { run, calls } = fakeRunner({ state: ready, batches: [[article(1), article(2)], [article(2), article(3)]] });
-    const posts = await search(run, "a", { limit: 3, sleep: noSleep });
+    const { browser, calls } = fakeRunner({ state: ready, batches: [[article(1), article(2)], [article(2), article(3)]] });
+    const posts = await search(browser(), "a", { limit: 3, sleep: noSleep });
     expect(posts.map((p) => p.url)).toEqual(["https://x.com/u1/status/1", "https://x.com/u2/status/2", "https://x.com/u3/status/3"]);
     expect(calls[0]).toEqual(["open", "https://x.com/search?q=a&src=typed_query&f=live"]);
     expect(calls.at(-1)).toEqual(["close"]);
   });
 
   test("新しいポストが3回続けて増えなければ、limitより少なくても返す", async () => {
-    const { run } = fakeRunner({ state: ready, batches: [[article(1)]] });
-    expect(await search(run, "a", { limit: 10, sleep: noSleep })).toHaveLength(1);
+    const { browser } = fakeRunner({ state: ready, batches: [[article(1)]] });
+    expect(await search(browser(), "a", { limit: 10, sleep: noSleep })).toHaveLength(1);
   });
 
   test("起動中のChromeに接続したときは、開いたタブだけを閉じる", async () => {
-    const { run, calls } = fakeRunner({ state: ready, batches: [[article(1)]] });
-    await search(run, "a", { limit: 1, external: true, sleep: noSleep });
+    const { browser, calls } = fakeRunner({ state: ready, batches: [[article(1)]] });
+    await search(browser(true), "a", { limit: 1, sleep: noSleep });
     expect(calls[0].slice(0, 2)).toEqual(["tab", "new"]);
     expect(calls.at(-1)).toEqual(["tab", "close", "t9"]);
     expect(calls.some((c) => c[0] === "close")).toBe(false);
   });
 
   test("ログイン画面に飛ばされたらエラーにし、ブラウザは閉じる", async () => {
-    const { run, calls } = fakeRunner({ state: { url: "https://x.com/i/flow/login", articles: 0, empty: false }, batches: [] });
-    await expect(search(run, "a", { sleep: noSleep })).rejects.toThrow("ログインしていません");
+    const { browser, calls } = fakeRunner({ state: { url: "https://x.com/i/flow/login", articles: 0, empty: false }, batches: [] });
+    await expect(search(browser(), "a", { sleep: noSleep })).rejects.toThrow("ログインしていません");
     expect(calls.at(-1)).toEqual(["close"]);
   });
 
   test("0件ならエラー", async () => {
-    const { run } = fakeRunner({ state: { url: "https://x.com/search?q=a", articles: 0, empty: true }, batches: [] });
-    await expect(search(run, "a", { sleep: noSleep })).rejects.toThrow("0件");
+    const { browser } = fakeRunner({ state: { url: "https://x.com/search?q=a", articles: 0, empty: true }, batches: [] });
+    await expect(search(browser(), "a", { sleep: noSleep })).rejects.toThrow("0件");
   });
 
   test("読み込みが終わらなければタイムアウトのエラー", async () => {
-    const { run } = fakeRunner({ state: { url: "https://x.com/search?q=a", articles: 0, empty: false }, batches: [] });
-    await expect(search(run, "a", { sleep: noSleep, timeoutMs: 5 })).rejects.toThrow("終わりませんでした");
+    const { browser } = fakeRunner({ state: { url: "https://x.com/search?q=a", articles: 0, empty: false }, batches: [] });
+    await expect(search(browser(), "a", { sleep: noSleep, timeoutMs: 5 })).rejects.toThrow("終わりませんでした");
   });
 });
 

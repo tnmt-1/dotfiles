@@ -1,8 +1,20 @@
 #!/usr/bin/env bun
-// Read-only X (Twitter) CLI: read one post through FxTwitter, search through agent-browser.
+// Read-only X (Twitter) CLI: read one post through FxTwitter, search through the ADE's built-in browser.
 
 import { homedir } from "node:os";
 import { join } from "node:path";
+import {
+  BROWSER_HELP,
+  USER_AGENT,
+  agentBrowserArgs,
+  browserFor,
+  chooseBrowser,
+  parseBrowser,
+  withTab,
+  type Browser,
+  type BrowserChoice,
+  type Tab,
+} from "../../ade-browser/scripts/ade-browser.ts";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -12,12 +24,7 @@ const SCROLL_WAIT_MS = 1_500;
 const MAX_IDLE_SCROLLS = 3;
 const MAX_SCROLLS = 40;
 const SESSION = "x-search";
-const AGENT_BROWSER = process.env.X_SEARCH_AGENT_BROWSER ?? "agent-browser";
 export const DEFAULT_PROFILE = join(homedir(), ".agent-browser", "profiles", "x-search");
-// X rejects headless Chrome's default "HeadlessChrome" user agent with an HTTP error.
-export const USER_AGENT =
-  process.env.X_SEARCH_USER_AGENT ??
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36";
 
 export type Media = { type: string; url: string; thumbnail?: string; alt?: string };
 export type Post = { user: string; handle: string; time: string; url: string; text: string };
@@ -105,50 +112,10 @@ export async function readPost(url: string): Promise<FullPost> {
 
 // ---- browser connection -------------------------------------------------
 
-export type BrowserMode = { kind: "profile"; path: string } | { kind: "auto" } | { kind: "cdp"; target: string };
-
-export function parseBrowserMode(value: string | undefined): BrowserMode {
-  if (!value || value === "profile") return { kind: "profile", path: DEFAULT_PROFILE };
-  if (value === "auto") return { kind: "auto" };
-  if (value.startsWith("profile:")) return { kind: "profile", path: value.slice("profile:".length) };
-  if (value.startsWith("cdp:")) return { kind: "cdp", target: value.slice("cdp:".length) };
-  throw new Error(`--browserの値が不正です: ${value}（profile、profile:<dir>、auto、cdp:<port|url>のいずれか）`);
-}
-
-export function connectionArgs(mode: BrowserMode): string[] {
-  switch (mode.kind) {
-    case "profile":
-      return ["--profile", mode.path, "--user-agent", USER_AGENT];
-    case "auto":
-      return ["--auto-connect"];
-    case "cdp":
-      return ["--cdp", mode.target];
-  }
-}
-
-// Runs one agent-browser command and returns `data` from its JSON output.
-export type Runner = (args: string[], stdin?: string) => Promise<any>;
-
-export function agentBrowserRunner(mode: BrowserMode, extra: string[] = []): Runner {
-  const base = ["--session", SESSION, "--json", ...connectionArgs(mode), ...extra];
-  return async (args, stdin) => {
-    const proc = Bun.spawn([AGENT_BROWSER, ...base, ...args], {
-      stdin: stdin === undefined ? "ignore" : new Blob([stdin]),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-    await proc.exited;
-    let parsed: any;
-    try {
-      parsed = JSON.parse(out);
-    } catch {
-      throw new Error(`agent-browserの出力を読めませんでした（${args[0]}）: ${(err || out).trim().slice(0, 500)}`);
-    }
-    if (!parsed.success) throw new Error(`agent-browser ${args[0]}が失敗しました: ${parsed.error ?? err.trim()}`);
-    return parsed.data;
-  };
-}
+export type BrowserMode = BrowserChoice;
+export const parseBrowserMode = (value: string | undefined): BrowserMode => parseBrowser(value, DEFAULT_PROFILE);
+export const connectionArgs = agentBrowserArgs;
+export { USER_AGENT };
 
 // ---- page scripts (run in the browser; must stay self-contained) --------
 
@@ -197,17 +164,16 @@ const script = (fn: Function) => `(${fn.toString()})()`;
 export type SearchOptions = {
   limit?: number;
   latest?: boolean;
-  external?: boolean; // attached to the user's own Chrome: open/close a tab, keep the browser
   sleep?: (ms: number) => Promise<void>;
   timeoutMs?: number;
 };
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function waitForResults(run: Runner, query: string, sleep: (ms: number) => Promise<void>, timeoutMs: number) {
+async function waitForResults(tab: Tab, query: string, sleep: (ms: number) => Promise<void>, timeoutMs: number) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const state = pageState((await run(["eval", "--stdin"], script(countState))).result);
+    const state = pageState(await tab.eval(script(countState)));
     if (state === "ready") return;
     if (state === "login") throw new Error("Xにログインしていません（ログイン画面に移動しました）。`x-search login`でログインしてから、もう一度実行してください。");
     if (state === "empty") throw new Error(`検索結果が0件でした: ${query}`);
@@ -216,33 +182,23 @@ async function waitForResults(run: Runner, query: string, sleep: (ms: number) =>
   throw new Error(`検索結果の読み込みが${timeoutMs / 1000}秒以内に終わりませんでした: ${query}（Xの障害、レート制限、またはログイン切れの可能性があります）`);
 }
 
-export async function search(run: Runner, query: string, options: SearchOptions = {}): Promise<Post[]> {
-  const { limit = DEFAULT_LIMIT, latest = true, external = false, sleep = realSleep, timeoutMs = LOAD_TIMEOUT_MS } = options;
+export async function search(browser: Browser, query: string, options: SearchOptions = {}): Promise<Post[]> {
+  const { limit = DEFAULT_LIMIT, latest = true, sleep = realSleep, timeoutMs = LOAD_TIMEOUT_MS } = options;
   const want = Math.min(Math.max(1, Math.floor(limit)), MAX_LIMIT);
-  const url = searchUrl(query, latest);
-  let tabId: string | null = null;
-  try {
-    if (external) tabId = (await run(["tab", "new", url])).tabId;
-    else await run(["open", url]);
-    await waitForResults(run, query, sleep, timeoutMs);
+  return withTab(browser, searchUrl(query, latest), async (tab) => {
+    await waitForResults(tab, query, sleep, timeoutMs);
     const posts: Post[] = [];
     let idle = 0;
     for (let round = 0; round <= MAX_SCROLLS && posts.length < want && idle < MAX_IDLE_SCROLLS; round++) {
-      const raw: RawArticle[] = (await run(["eval", "--stdin"], script(readArticles))).result;
+      const raw = await tab.eval<RawArticle[]>(script(readArticles));
       const added = mergeUnique(posts, raw.map(normalizeArticle));
       idle = added === 0 ? idle + 1 : 0;
       if (posts.length >= want) break;
-      await run(["eval", "--stdin"], script(scrollDown));
+      await tab.eval(script(scrollDown));
       await sleep(SCROLL_WAIT_MS);
     }
     return posts.slice(0, want);
-  } finally {
-    if (external) {
-      if (tabId) await run(["tab", "close", tabId]).catch(() => {});
-    } else {
-      await run(["close"]).catch(() => {});
-    }
-  }
+  });
 }
 
 // ---- CLI ----------------------------------------------------------------
@@ -260,7 +216,7 @@ export function parseArgs(argv: string[]): Command {
   let format: "json" | "text" = "json";
   let limit = DEFAULT_LIMIT;
   let latest = true;
-  let browser = process.env.X_SEARCH_BROWSER;
+  let browser: string | undefined;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     const value = () => {
@@ -285,9 +241,9 @@ export function parseArgs(argv: string[]): Command {
       return { name, url: positional[0], format };
     case "search":
       if (positional.length === 0) throw new Error("searchには検索クエリを渡してください");
-      return { name, query: positional.join(" "), limit, latest, browser: parseBrowserMode(browser), format };
+      return { name, query: positional.join(" "), limit, latest, browser: chooseBrowser(browser, process.env, DEFAULT_PROFILE), format };
     case "login":
-      return { name, browser: parseBrowserMode(browser) };
+      return { name, browser: chooseBrowser(browser, process.env, DEFAULT_PROFILE) };
     default:
       throw new Error(`不明なコマンドです: ${name}`);
   }
@@ -311,12 +267,7 @@ const HELP = `x-search: Xのポストを読む・検索する（読み取り専�
   x-search search <クエリ...> [--limit N] [--top] [--browser MODE] [--text]
   x-search login [--browser MODE]
 
---browser MODE（環境変数 X_SEARCH_BROWSER でも指定できる）:
-  profile           専用プロファイル ${DEFAULT_PROFILE}（既定）
-  profile:<dir>     指定したプロファイルのディレクトリ
-  auto              起動中のChromeに接続する（リモートデバッグが有効なとき）
-  cdp:<port|url>    CDPのポートかURLに接続する
-`;
+${BROWSER_HELP}`;
 
 async function main(argv: string[]) {
   const cmd = parseArgs(argv);
@@ -330,15 +281,12 @@ async function main(argv: string[]) {
       return;
     }
     case "search": {
-      const external = cmd.browser.kind !== "profile";
-      const posts = await search(agentBrowserRunner(cmd.browser), cmd.query, { limit: cmd.limit, latest: cmd.latest, external });
+      const posts = await search(browserFor(cmd.browser, { session: SESSION }), cmd.query, { limit: cmd.limit, latest: cmd.latest });
       console.log(cmd.format === "text" ? posts.map((p) => formatPost(p)).join("\n\n") : JSON.stringify(posts, null, 2));
       return;
     }
     case "login": {
-      if (cmd.browser.kind !== "profile") throw new Error("loginはprofileモードでだけ使います。接続先のChromeで直接ログインしてください。");
-      await agentBrowserRunner(cmd.browser, ["--headed"])(["open", "https://x.com/login"]);
-      console.log(`ブラウザでXにログインしてください。ログイン状態は ${cmd.browser.path} に保存されます。終わったら \`agent-browser --session ${SESSION} close\` でブラウザを閉じてください。`);
+      console.log(await browserFor(cmd.browser, { session: SESSION }).openForLogin("https://x.com/login"));
       return;
     }
   }
