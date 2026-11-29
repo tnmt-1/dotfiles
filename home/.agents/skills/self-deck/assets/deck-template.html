@@ -1,0 +1,205 @@
+<!doctype html>
+<!--
+  self-deck の骨組み。html-deck-presenter の index.html から、見本の中身と見本だけで使う部品を除き、配色を差し替えたもの。
+  元: https://github.com/shoei05/html-deck-presenter
+  MIT License
+  Copyright (c) 2026 shoei05
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+  the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+  permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+  the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+  WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+  OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+-->
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<title>資料の題名</title>
+<meta name="description" content="資料の要約を1文で書く">
+<meta name="keywords" content="キーワード1,キーワード2">
+<style>
+/* 配色: 役割ごとの変数。色を足すときもこの中から選ぶ */
+:root{--ink:#1A1A1A;--sub:#333333;--muted:#666666;--line:#DDDDDD;--soft:#FBF9E4;--accent:#A80000;--accent-soft:#F6E6E6;--note-bg:#FFF2CC;--note-line:#D6B656;--ground:#1A1A1A}
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden}
+body{background:var(--ground);color:var(--ink);font-family:"BIZ UDPGothic","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif}
+#stage{position:fixed;inset:0;display:grid;place-items:center;overflow:hidden}
+#deck{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;background:#fff;flex:none}
+.slide{display:none;position:absolute;inset:0;width:1600px;height:900px;background:#fff;overflow:hidden;color:var(--ink)}
+.slide.active{display:block}.notes{display:none}
+@supports (word-break:auto-phrase){.slide{word-break:auto-phrase}}
+
+/* 本文の枚（.new）: 見出し → 1行の本文 → 図や表 */
+.new{padding:40px 64px 56px;flex-direction:column}.slide.new.active,.thumb .slide.new,#pv-next .slide.new{display:flex}
+.band{margin:0 0 18px;flex:none;padding:0 0 14px;border-bottom:3px solid var(--line);font-size:60px;font-weight:700;line-height:1.2}
+.claim{margin:0 0 8px;flex:none;font-size:44px;font-weight:700;line-height:1.35;color:var(--sub)}
+.body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding-bottom:34px}.body>*{flex:none}
+.pg{position:absolute;right:64px;bottom:24px;color:var(--muted);font-size:24px;z-index:3}
+.src{position:absolute;left:64px;right:120px;bottom:22px;color:var(--muted);font-size:24px;line-height:1.3;word-break:normal}
+.em{color:var(--accent)}
+
+/* 部品: 箇条書き */
+.list{margin:0;padding:0;list-style:none}.list li{position:relative;margin:0 0 30px;padding-left:52px;font-size:48px;line-height:1.3;font-weight:700}
+.list li::before{content:"";position:absolute;left:8px;top:20px;width:22px;height:22px;border-radius:50%;background:var(--accent)}
+/* 部品: 流れ図（.step の直前の .arrow は一緒に現れる） */
+.flow{display:flex;align-items:stretch;gap:14px;margin:6px 0}.flow .step{flex:1;min-width:0;display:grid;place-items:center;padding:36px 20px;background:var(--soft);border-radius:16px;font-size:44px;font-weight:700;text-align:center;line-height:1.3;word-break:normal;overflow-wrap:anywhere}
+@supports (word-break:auto-phrase){.flow .step{word-break:auto-phrase}}
+.flow .arrow{flex:none;align-self:center;font-size:56px;color:var(--accent);font-weight:700}
+.flow-cap{margin-top:28px;font-size:40px;font-weight:700;color:var(--muted);text-align:center}
+/* 部品: 表 */
+.tbl{width:100%;border-collapse:collapse}.tbl td,.tbl th{padding:18px 22px;border-bottom:3px solid var(--line);font-size:44px;line-height:1.3;text-align:left;font-weight:700}
+.tbl th{font-size:40px;color:var(--muted)}.tbl td.b{width:var(--b,32%);color:var(--sub)}
+/* 部品: 並べて比べる */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:40px}.pair>div{padding:28px 32px;border-radius:18px;background:var(--soft)}
+.pair>div.hl{background:var(--accent-soft)}.pair h3{margin:0 0 18px;font-size:46px;line-height:1.25}.pair>div.hl h3{color:var(--accent)}
+.pair p{margin:0 0 14px;font-size:40px;font-weight:700;line-height:1.35}
+/* 部品: 補足の枠（付箋の色） */
+.note{margin-top:28px;padding:20px 28px;font-size:40px;font-weight:700;line-height:1.35;background:var(--note-bg);border:1px solid var(--note-line)}
+/* 部品: 棒（.bf に style="width:57%" のように長さを書く） */
+.bar{display:grid;grid-template-columns:330px 1fr 200px;gap:12px;align-items:center;margin-bottom:30px}.bl{font-size:44px;font-weight:700}.bt{height:64px;background:#EEEEEE;border-radius:6px;overflow:hidden}.bf{height:100%;background:#999999}.bf.em{background:var(--accent)}.bv{font-size:48px;font-weight:700;text-align:right}
+
+/* 表紙 */
+.t-sub{position:absolute;left:96px;top:200px;font-size:44px;font-weight:700;color:var(--accent)}
+.t-main{position:absolute;left:96px;right:96px;top:270px;margin:0;font-size:96px;font-weight:700;line-height:1.25}
+.t-claim{position:absolute;left:96px;right:96px;top:560px;margin:0;font-size:44px;font-weight:700;line-height:1.4;color:var(--sub)}
+.t-foot{position:absolute;left:96px;bottom:70px;font-size:36px;color:var(--muted)}
+/* まとめ・区切り */
+.divider{background:var(--soft)}.divider .dv{position:absolute;inset:0 0 60px 0;display:flex;flex-direction:column;justify-content:center;padding:0 120px}
+.divider .dv h2{margin:0;font-size:84px;font-weight:700;line-height:1.3}.divider .dv p{margin:32px 0 0;font-size:48px;font-weight:700;line-height:1.4;color:var(--muted)}
+
+/* 操作の部品（書き換えない） */
+#controls{display:none;position:fixed;right:14px;bottom:10px;z-index:30;gap:8px;align-items:center;color:#fff;font-size:15px;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:8px}.show-controls #controls{display:flex}
+#notespanel{display:none;position:fixed;left:0;right:0;bottom:0;max-height:36vh;overflow:auto;z-index:20;padding:16px 24px;background:rgba(26,26,26,.94);color:#fff;font-size:22px;line-height:1.5;white-space:pre-wrap}.show-notes #notespanel{display:block}
+#overview{display:none;position:fixed;inset:0;z-index:40;overflow:auto;background:var(--ground);padding:18px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));align-content:start;gap:12px}.overview #overview{display:grid}
+.thumb{text-align:left;position:relative;display:block;width:100%;aspect-ratio:16/9;padding:0;overflow:hidden;background:#fff;border:3px solid transparent;cursor:pointer}.thumb.current{border-color:var(--accent)}.thumb .slide{display:block;transform-origin:0 0}.thumb .tn{position:absolute;left:4px;top:2px;z-index:9;background:rgba(0,0,0,.65);color:#fff;font-size:14px;padding:0 6px}
+#laser{display:none;position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:var(--accent);z-index:50;pointer-events:none}#laser.on{display:block}
+.presenter #stage{inset:0 40% 34% 0;background:#000}.presenter #notespanel{display:block;left:60%;right:0;top:44vh;bottom:0;max-height:none;font-size:24px}
+#pv{display:none}.presenter #pv{display:block;position:fixed;left:60%;right:0;top:0;height:44vh;background:var(--ground);color:#fff;padding:10px 14px}.pv-top{display:flex;gap:18px;align-items:center;font-size:24px;font-weight:700;margin-bottom:8px}.pv-top .sp{flex:1}.pv-top button{font:inherit;color:#fff;background:#444444;border:0;border-radius:6px;padding:2px 10px}
+#pv-next{position:relative;width:100%;aspect-ratio:16/9;max-height:calc(44vh - 56px);overflow:hidden;background:#fff}#pv-next .slide{display:block;transform-origin:0 0}
+#pv-strip{display:none}.presenter #pv-strip{display:grid;position:fixed;left:0;width:60%;top:66%;bottom:0;grid-auto-flow:column;grid-auto-columns:220px;gap:8px;overflow-x:auto;padding:10px;background:var(--ground)}
+
+/* 順に出す動き（書き換えない）: 隠すのは画面の #deck 内だけ。一覧、次の表示、印刷では全要素が出る */
+#deck .f{transition:opacity .35s ease,transform .35s ease}
+#deck .bf{transition:width .9s cubic-bezier(.2,.7,.2,1)}
+@media screen{#deck .f:not(.on){opacity:0;transform:translateY(18px)}#deck .f:not(.on) .bf{width:0!important}}
+#deck .slide.active>.body{animation:fadein .3s ease}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+[data-until]{transition:opacity .3s ease}.gone{opacity:0!important}
+@media (prefers-reduced-motion:reduce){#deck *{animation:none!important;transition:none!important}}
+@media print{#deck{position:static!important;transform:none!important}[data-until]{display:none}}
+</style></head>
+<body><div id="stage"><div id="deck">
+<!-- 1枚 = 1つの section。data-title は一覧と発表者画面に出る名前、data-steps は順に出す要素（| で区切り、末尾 * で1つずつ）。notes は省かない -->
+<section class="slide title" data-title="表紙" data-sec="30" data-part="開始" data-steps="">
+<div class="t-sub">対象の名前</div>
+<h1 class="t-main">資料の題名</h1>
+<p class="t-claim">この資料で一番伝えたいことを1文で書く</p>
+<div class="t-foot">作成日や元にした資料</div>
+<aside class="notes"></aside></section>
+
+<section class="slide new" data-title="箇条書きの枚" data-sec="60" data-part="本題" data-steps=".list li*">
+<div class="band">対象を示す名詞の見出し</div>
+<p class="claim">この枚の要点を1文で書く</p>
+<div class="body"><ul class="list"><li>要点を支える事柄1</li><li>要点を支える事柄2</li><li>要点を支える事柄3</li></ul></div>
+<div class="pg"></div><aside class="notes">枚に書ききれない補足。N キーで表示する</aside></section>
+
+<section class="slide new" data-title="流れ図の枚" data-sec="60" data-part="本題" data-steps=".flow .step*|.flow-cap">
+<div class="band">対象を示す名詞の見出し</div>
+<p class="claim">この枚の要点を1文で書く</p>
+<div class="body"><div class="flow"><div class="step">段階1</div><div class="arrow">→</div><div class="step">段階2</div><div class="arrow">→</div><div class="step">段階3</div></div>
+<div class="flow-cap">流れ全体の補足を1文で書く</div></div>
+<div class="pg"></div><aside class="notes"></aside></section>
+
+<section class="slide new" data-title="表の枚" data-sec="60" data-part="本題" data-steps=".tbl tr*">
+<div class="band">対象を示す名詞の見出し</div>
+<p class="claim">この枚の要点を1文で書く</p>
+<div class="body"><table class="tbl"><tr><td class="b">項目1</td><td>内容1</td></tr><tr><td class="b">項目2</td><td>内容2</td></tr><tr><td class="b">項目3</td><td>内容3</td></tr></table></div>
+<div class="pg"></div><aside class="notes"></aside></section>
+
+<section class="slide new" data-title="比べる枚" data-sec="60" data-part="本題" data-steps=".pair>div*|.note">
+<div class="band">対象を示す名詞の見出し</div>
+<p class="claim">この枚の要点を1文で書く</p>
+<div class="body"><div class="pair"><div><h3>比べるもの1</h3><p>特徴1</p><p>特徴2</p></div><div class="hl"><h3>比べるもの2</h3><p>特徴1</p><p>特徴2</p></div></div>
+<div class="note">比べた結果の補足を1文で書く</div></div>
+<div class="pg"></div><aside class="notes"></aside></section>
+
+<section class="slide divider" data-title="まとめ" data-sec="30" data-part="まとめ" data-steps=""><div class="dv"><h2>資料全体の結論を1文で書く</h2><p>結論を支える論点を「・」でつなぐ</p></div><aside class="notes"></aside></section>
+<div id="laser"></div></div></div>
+<div id="overview"></div><div id="notespanel"></div><div id="controls"><button data-a="prev">◀</button><span id="counter"></span><button data-a="next">▶</button></div>
+<script>'use strict';
+// ページ番号（.pg）を並び順から振る（self-deck で追加）
+document.querySelectorAll('#deck .slide').forEach((s,i)=>{const p=s.querySelector('.pg');if(p)p.textContent=i+1});
+const BASE_TITLE=document.title,START=(document.body.dataset.start||'10:00').split(':').map(Number),START_MIN=START[0]*60+(START[1]||0),STORE_KEY='deck-'+location.pathname+'-';
+const slides=[...document.querySelectorAll('#deck .slide')],deck=document.getElementById('deck'),stage=document.getElementById('stage'),np=document.getElementById('notespanel'),ov=document.getElementById('overview'),counter=document.getElementById('counter'),laser=document.getElementById('laser');
+const q=new URLSearchParams(location.search),PRES=q.has('presenter');let peer=PRES?window.opener:null,syncing=false,current=Math.max(0,Math.min(slides.length-1,(parseInt(location.hash.slice(1),10)||1)-1)),step=0,started=false;
+const STATIC=q.has('static'),REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+slides.forEach(s=>{let k=0;const tag=e=>{e.classList.add('f');e.dataset.step=k;if(e.classList.contains('step')&&e.previousElementSibling&&e.previousElementSibling.classList.contains('arrow')){e.previousElementSibling.classList.add('f');e.previousElementSibling.dataset.step=k}};if(!STATIC)(s.dataset.steps||'').split('|').filter(Boolean).forEach(sp=>{const each=sp.endsWith('*'),els=[...s.querySelectorAll(each?sp.slice(0,-1):sp)];if(!els.length)console.error('step selector matched nothing',s.dataset.title,sp);if(each)els.forEach(e=>{k++;tag(e)});else if(els.length){k++;els.forEach(tag)}});s.dataset.max=k;s.dataset.cur=0;if(STATIC)s.querySelectorAll('[data-until]').forEach(e=>e.classList.add('gone'))});
+function clone(s){const c=s.cloneNode(true);c.classList.add('active');c.querySelectorAll('video').forEach(v=>{v.removeAttribute('src');v.load()});c.querySelectorAll('[data-final]').forEach(e=>{e.textContent=e.dataset.final});c.querySelectorAll('[data-until]').forEach(e=>e.classList.add('gone'));return c}
+function countUp(el){if(REDUCED)return;const f=el.dataset.final||(el.dataset.final=el.textContent),parts=f.split(/(\d[\d,]*(?:\.\d+)?)/);if(parts.length<2)return;const t0=performance.now(),D=800,tick=now=>{const p=Math.min(1,(now-t0)/D),e=1-Math.pow(1-p,3);if(p>=1){el.textContent=f;return}el.textContent=parts.map((x,i)=>i%2?(parseFloat(x)*e).toFixed((x.split('.')[1]||'').length):x).join('');requestAnimationFrame(tick)};requestAnimationFrame(tick)}
+function setStep(k,animate){const s=slides[current];step=Math.max(0,Math.min(Number(s.dataset.max),k));s.dataset.cur=step;s.querySelectorAll('.f').forEach(e=>{const on=Number(e.dataset.step)<=step;if(on&&animate&&!e.classList.contains('on'))e.querySelectorAll('.mv,.bv,.cnt').forEach(countUp);e.classList.toggle('on',on)});if(!STATIC)s.querySelectorAll('[data-until]').forEach(e=>e.classList.toggle('gone',step>=Number(e.dataset.until)))}
+if(q.get('controls')==='1')document.body.classList.add('show-controls');if(PRES)document.body.classList.add('presenter');
+function send(m){try{if(peer&&!peer.closed)peer.postMessage(Object.assign({__deck:1},m),'*')}catch(e){}}
+function fit(){const r=stage.getBoundingClientRect(),k=Math.min(r.width/1600,r.height/900);deck.style.transform=`translate(${(r.width-1600*k)/2}px,${(r.height-900*k)/2}px) scale(${k})`}
+function fmt(s){return s>=60?`${Math.floor(s/60)}分${s%60?s%60+'秒':''}`:`${s}秒`}
+function cumulative(i){return slides.slice(0,i).reduce((a,s)=>a+Number(s.dataset.sec),0)}
+function clockAt(sec){const t=START_MIN+Math.floor(sec/60);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`}
+function show(i,o={}){
+  const was=current;current=Math.max(0,Math.min(slides.length-1,i));
+  if(!started||was!==current){started=true;slides.forEach((s,n)=>{const on=n===current;s.classList.toggle('active',on);s.querySelectorAll('video').forEach(v=>{if(on){if(!s.classList.contains('missing')){v.currentTime=0;v.play().catch(()=>{})}}else v.pause()})})}
+  const s=slides[current],c=cumulative(current),max=Number(s.dataset.max);
+  setStep(o.step==='last'?max:(o.step||0),!!o.animate);
+  np.textContent=`${current+1}/${slides.length}　${s.dataset.part}　${s.dataset.title}　目安 ${fmt(Number(s.dataset.sec))}　開始 ${clockAt(c)}\n${s.querySelector('.notes').textContent}`;
+  counter.textContent=`${current+1} / ${slides.length}`;
+  document.title=`${current+1}. ${s.dataset.title}｜${BASE_TITLE}`;
+  try{history.replaceState(null,'',location.pathname+location.search+'#'+(current+1)+(step?'.'+step:''))}catch(e){}
+  [...ov.children].forEach((t,n)=>t.classList.toggle('current',n===current));
+  if(PRES)updatePv();
+  if(!o.noSend&&!syncing)send({type:'go',i:current,k:step});
+}
+function next(){const m=Number(slides[current].dataset.max);if(step<m)show(current,{step:step+1,animate:true});else show(current+1)}
+function prev(){if(step>0)show(current,{step:step-1});else if(current>0)show(current-1,{step:'last'})}
+slides.forEach(s=>s.querySelectorAll('video').forEach(v=>v.addEventListener('error',()=>s.classList.add('missing'))));
+function scaleThumb(t,w){const c=t.querySelector('.slide');if(c)c.style.transform=`scale(${w/1600})`}
+function buildOv(){slides.forEach((s,i)=>{const b=document.createElement('button');b.className='thumb';b.type='button';b.title=s.dataset.title;const c=clone(s);const n=document.createElement('span');n.className='tn';n.textContent=i+1;b.append(c,n);b.addEventListener('click',e=>{e.stopPropagation();show(i,{step:'last'});document.body.classList.remove('overview')});ov.appendChild(b)})}
+function layoutOv(){[...ov.children].forEach(t=>{t.style.height=t.offsetWidth*9/16+'px';scaleThumb(t,t.clientWidth)})}
+function toggleOv(){const on=document.body.classList.toggle('overview');if(on){if(!ov.children.length)buildOv();layoutOv();[...ov.children].forEach((t,n)=>t.classList.toggle('current',n===current));ov.children[current]?.scrollIntoView({block:'center'})}}
+addEventListener('resize',()=>{fit();if(PRES)updatePv();if(document.body.classList.contains('overview'))layoutOv()});
+addEventListener('keydown',e=>{
+  if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Escape')e.target.blur();return}
+  const k=e.key.toLowerCase();
+  if(e.shiftKey&&k==='arrowright'){e.preventDefault();show(current+1,{step:'last'})}
+  else if(e.shiftKey&&k==='arrowleft'){e.preventDefault();show(current-1,{step:'last'})}
+  else if(['arrowright','arrowdown',' ','pagedown'].includes(k)){e.preventDefault();next()}
+  else if(['arrowleft','arrowup','pageup'].includes(k)){e.preventDefault();prev()}
+  else if(k==='home'){e.preventDefault();show(0)}else if(k==='end'){e.preventDefault();show(slides.length-1,{step:'last'})}
+  else if(k==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()}
+  else if(k==='o'||(k==='escape'&&document.body.classList.contains('overview')))toggleOv()
+  else if(k==='n')document.body.classList.toggle('show-notes')
+  else if(k==='r'){const e=slides[current].querySelector('[data-results]');if(e&&e.dataset.results)window.open(e.dataset.results,'_blank','noopener')}
+  else if(k==='p'&&!PRES){const w=window.open(location.pathname+'?presenter#'+(current+1),'deck-presenter','width=1440,height=900');if(w)peer=w}
+});
+deck.addEventListener('click',e=>{if(PRES||e.target.tagName==='INPUT'||document.body.classList.contains('overview'))return;if(e.clientX>innerWidth*.72)next();else if(e.clientX<innerWidth*.28)prev()});
+document.querySelectorAll('#controls button').forEach(b=>b.addEventListener('click',()=>b.dataset.a==='next'?next():prev()));
+// 入力欄（.compare input）の値は聴衆画面で保持し、発表者画面と同期する
+document.querySelectorAll('.compare input').forEach((inp,i)=>{try{inp.value=localStorage.getItem(STORE_KEY+i)||''}catch(e){}inp.addEventListener('input',()=>{try{localStorage.setItem(STORE_KEY+i,inp.value)}catch(e){}send({type:'inp',i,v:inp.value})})});
+addEventListener('message',e=>{const m=e.data;if(!m||!m.__deck)return;if(!PRES&&e.source)peer=e.source;
+  if(m.type==='hello')send({type:'go',i:current,k:step});
+  if(m.type==='go'){syncing=true;show(m.i,{step:m.k,noSend:true,animate:m.i===current&&m.k>step});syncing=false}
+  if(m.type==='inp'){const x=document.querySelectorAll('.compare input')[m.i];if(x)x.value=m.v}
+  if(m.type==='laser'){laser.style.left=m.x*1600+'px';laser.style.top=m.y*900+'px';laser.classList.add('on');clearTimeout(window.__lt);window.__lt=setTimeout(()=>laser.classList.remove('on'),2500)}
+  if(m.type==='laser-off')laser.classList.remove('on');
+});
+let pvNext,pvTimer,t0=Date.now();
+function updatePv(){if(!pvNext)return;pvNext.innerHTML='';const m=Number(slides[current].dataset.max),n=step<m?slides[current]:slides[current+1];if(n){const c=clone(n);pvNext.appendChild(c);c.style.transform=`scale(${pvNext.clientWidth/1600})`}document.getElementById('pv-count').textContent=`${current+1} / ${slides.length}`+(m?`　表示 ${step}/${m}`:'');
+  [...document.getElementById('pv-strip').children].forEach((b,i)=>{b.classList.toggle('current',i===current);if(i===current)b.scrollIntoView({inline:'center',block:'nearest'})})}
+if(PRES){document.querySelectorAll('video').forEach(v=>v.muted=true);const p=document.createElement('div');p.id='pv';p.innerHTML='<div class="pv-top"><span id="pv-count"></span><span class="sp"></span><button id="pv-timer" type="button">00:00</button><span id="pv-clock"></span></div><div id="pv-next"></div>';const st=document.createElement('nav');st.id='pv-strip';document.body.append(p,st);pvNext=p.querySelector('#pv-next');pvTimer=p.querySelector('#pv-timer');pvTimer.addEventListener('click',()=>{t0=Date.now()});
+  slides.forEach((s,i)=>{const b=document.createElement('button');b.className='thumb';b.type='button';const c=clone(s);const n=document.createElement('span');n.className='tn';n.textContent=i+1;b.append(c,n);b.addEventListener('click',()=>show(i,{step:'last'}));st.appendChild(b);c.style.transform='scale('+(220/1600)+')'});
+  setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000),f=n=>String(n).padStart(2,'0');pvTimer.textContent=f(Math.floor(s/60))+':'+f(s%60);const d=new Date();document.getElementById('pv-clock').textContent=f(d.getHours())+':'+f(d.getMinutes())},500);
+  let raf=0;deck.addEventListener('mousemove',e=>{const r=deck.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(!raf)raf=requestAnimationFrame(()=>{raf=0;send({type:'laser',x,y})})});deck.addEventListener('mouseleave',()=>send({type:'laser-off'}));
+  send({type:'hello'})}
+fit();show(current,{noSend:true,step:Number((location.hash.split('.')[1])||0)});
+// ?check=1 のとき、はみ出しを調べてページに書き出す
+if(q.has('check')){const out=[];slides.forEach((s,i)=>{const was=s.classList.contains('active');s.classList.add('active');const lim=s.classList.contains('video')?0:900;let maxB=0,hit='';s.querySelectorAll('*').forEach(el=>{if(el.closest('.notes')||el.classList.contains('src')||el.classList.contains('pg')||el.closest('.src'))return;const r=el.getBoundingClientRect(),d=deck.getBoundingClientRect(),k=d.width/1600,b=(r.bottom-d.top)/k;if(r.height&&b>maxB){maxB=b;hit=el.tagName+':'+(el.textContent||'').slice(0,18)}});const sr=s.querySelector('.src');const srcTop=sr?(sr.getBoundingClientRect().top-deck.getBoundingClientRect().top)/(deck.getBoundingClientRect().width/1600):870;const small=[...s.querySelectorAll('li,p,td,th,.lead,.step,.ml,.box,h3')].filter(e=>!e.closest('.refs')&&parseFloat(getComputedStyle(e).fontSize)<40).length;out.push(`${i+1}\t${Math.round(maxB)}\t${Math.round(srcTop)}\t${small}\t${hit}`);if(!was)s.classList.remove('active')});const pre=document.createElement('pre');pre.id='checkout';pre.textContent=out.join('\n');document.body.appendChild(pre)}
+</script></body></html>

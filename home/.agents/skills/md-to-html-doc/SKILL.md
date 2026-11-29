@@ -1,6 +1,6 @@
 ---
 name: md-to-html-doc
-description: Markdownの文書をそのままHTMLに置き換えるのではなく、内容を理解したうえで読みやすいHTML資料に作り直し、ブラウザで表示を確認し、文章を推敲して公開する。「このmdをHTMLにして」「ビジュアル化して」「HTML資料にして」「読みやすいページにして」「artifactにして」と、Markdownや記録のページを渡されたときに使う。
+description: Markdownの文書をそのままHTMLに置き換えるのではなく、内容を理解したうえで読みやすいHTML資料に作り直し、ブラウザで表示を確認し、文章を推敲して公開する。「このmdをHTMLにして」「ビジュアル化して」「HTML資料にして」「読みやすいページにして」「artifactにして」と、Markdownや記録のページを渡されたときに使う。自分用の説明資料・自分用のスライドはself-deckを使う。
 ---
 
 # Markdown の文書を HTML 資料に作り直す
