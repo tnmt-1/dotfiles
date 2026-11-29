@@ -1,10 +1,17 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import japaneseWritingHooks from "../../.pi/agent/extensions/japanese-writing-hooks";
-import { pushPending } from "./japanese-writing-hook";
-import { addedLinesFromPatch, PI_PENDING_DIR, piPromptContext } from "./pi-writing-hook";
+import japaneseWritingHooks from "../extensions/japanese-writing-hooks";
+import {
+	addedLinesFromPatch,
+	buildPromptContext,
+	handleStop,
+	PI_PENDING_DIR,
+	piPromptContext,
+	pushPending,
+	textlintReport,
+} from "./hook";
 
 // ja-no-redundant-expressionが「する事ができる」を冗長な表現として指摘する
 const REDUNDANT = "設定を確認する事ができる。";
@@ -170,4 +177,68 @@ describe("pi拡張", () => {
 
 test("ためる場所はClaude Code用と分ける", () => {
 	expect(PI_PENDING_DIR).toBe(join(tmpdir(), "pi-writing-hook"));
+});
+
+describe("textlintReport", () => {
+	test("書き換えた行の指摘だけを、ファイルと行番号つきで返す", async () => {
+		const dir = makeDir();
+		const path = join(dir, "a.md");
+		writeFileSync(path, "# 見出し\n\n設定を確認する事ができる。\n\n手順を確認する事ができる。\n");
+
+		const report = await textlintReport(new Map([[path, new Set([5])]]), dir);
+
+		expect(report).toStartWith("textlintの指摘（今回書き換えた行）:\n");
+		expect(report).toContain(`- ${path}:5 ja-technical-writing/ja-no-redundant-expression:`);
+		expect(report).not.toContain(`${path}:3 `);
+	});
+});
+
+describe("buildPromptContext", () => {
+	test("直訳造語の一覧のあとに、textlintの方針を加える", () => {
+		const context = buildPromptContext("## 直訳造語\n");
+		expect(context).toStartWith("## 直訳造語\n\n## 日本語の表記(textlintで検査する)");
+		expect(buildPromptContext(undefined)).toStartWith("## 日本語の表記(textlintで検査する)");
+	});
+});
+
+describe("handleStop と piPromptContext", () => {
+	const stopInput = (sessionId: string, text: string) =>
+		JSON.stringify({ session_id: sessionId, last_assistant_message: text });
+
+	test("Stopは書き直しを求めず何も出力しない。指摘はセッションごとにため、次の発言で1回だけ渡す", async () => {
+		const dir = makeDir();
+		expect(
+			await handleStop(stopInput("s1", "設定を確認することができます。生値を使って処理します。"), dir),
+		).toBeUndefined();
+
+		expect(piPromptContext({ session_id: "s2" }, dir, undefined).pending).toBeUndefined();
+		const pending = piPromptContext({ session_id: "s1" }, dir, undefined).pending;
+		expect(pending).toContain("## 前の回答で見つかった日本語の指摘");
+		expect(pending).toContain("前の回答は書き直さず");
+		expect(pending).toContain("JA01");
+		expect(piPromptContext({ session_id: "s1" }, dir, undefined).pending).toBeUndefined();
+	});
+
+	test("指摘がない回答、日本語のない回答、制御応答では何もためない", async () => {
+		const dir = makeDir();
+		for (const text of ["作業を完了しました。変更したファイルはありません。", "Done.", "ROUTINE_OK 朝の点検"]) {
+			await handleStop(stopInput("s1", text), dir);
+		}
+		expect(piPromptContext({ session_id: "s1" }, dir, undefined).pending).toBeUndefined();
+	});
+});
+
+test("Claude Code用のフックとtextlintのファイルを読み込まない", () => {
+	const sources = [
+		join(import.meta.dir, "hook.ts"),
+		join(import.meta.dir, "../extensions/japanese-writing-hooks.ts"),
+		...readdirSync(join(import.meta.dir, "textlint"))
+			.filter((name) => name.endsWith(".ts"))
+			.map((name) => join(import.meta.dir, "textlint", name)),
+	];
+	for (const source of sources) {
+		const text = readFileSync(source, "utf8");
+		expect(text).not.toMatch(/from\s+["'][^"']*(?:japanese-writing-hook|\.agents\/hooks)/u);
+		expect(text).not.toMatch(/["']\.agents["'],\s*["']hooks["']/u);
+	}
 });

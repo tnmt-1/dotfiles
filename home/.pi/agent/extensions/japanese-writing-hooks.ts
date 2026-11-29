@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -12,11 +13,12 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  *   - 最終回答をnoslopで検査し、指摘をためて次の発言でモデルにだけ渡す。書き直しは求めない
  *   - write/editで書き込んだファイルのnoslopの指摘と、書き換えた行のtextlintの指摘をツール結果に添える
  *
- * 検査の処理はClaude Code用のモジュールを共有する。textlintの処理はBunの機能を使い、piはNode上で拡張を動かすため、
- * ~/.agents/hooks/pi-writing-hook.ts をBunの別プロセスで呼ぶ。
+ * 検査の処理は、Claude Code用のフックから複製した ../japanese-writing/hook.ts が受け持つ。
+ * textlintの処理はBunの機能を使い、piはNode上で拡張を動かすため、hook.ts をBunの別プロセスで呼ぶ。
  */
 
-const HOOK_SCRIPT = join(homedir(), ".agents", "hooks", "pi-writing-hook.ts");
+// この拡張はdotfilesへのシンボリックリンクで置くので、リンク先から隣のディレクトリを探す
+const HOOK_SCRIPT = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..", "japanese-writing", "hook.ts");
 const CARRY_OVER_TYPE = "japanese-writing-carry-over";
 
 function runHook(mode: string, input: unknown, cwd: string, signal?: AbortSignal): Promise<string> {
