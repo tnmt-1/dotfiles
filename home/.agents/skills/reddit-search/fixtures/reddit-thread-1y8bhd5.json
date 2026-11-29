@@ -1,0 +1,118 @@
+[
+  {
+    "kind": "Listing",
+    "data": {
+      "after": null,
+      "children": [
+        {
+          "kind": "t3",
+          "data": {
+            "id": "1y8bhd5",
+            "name": "t3_1y8bhd5",
+            "subreddit": "ClaudeAI",
+            "title": "Switching from goto Claude",
+            "author": "jawadtaki",
+            "created_utc": 1795947626,
+            "score": 1,
+            "num_comments": 4,
+            "permalink": "/r/ClaudeAI/comments/1y8bhd5/switching_from_goto_claude/",
+            "url": "https://www.reddit.com/r/ClaudeAI/comments/1y8bhd5/switching_from_goto_claude/",
+            "selftext": "Anybody has like a setup for switching? I have been using ChatGPT for over a year and I'm now doing the switch. Do you recommend any specific plugins or skills that should be installed before starting serious work?",
+            "is_self": true,
+            "over_18": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "Listing",
+    "data": {
+      "after": null,
+      "children": [
+        {
+          "kind": "t1",
+          "data": {
+            "id": "19td22kdigha9",
+            "author": "AutoModerator",
+            "body": "Your post will be reviewed shortly. (ALL posts are processed like this. Please wait a few minutes....)\n\n*I am a bot, and this action was performed automatically. Please [contact the moderators of this subreddit](/message/compose/?to=/r/ClaudeAI) if you have any questions or concerns.*",
+            "score": 1,
+            "created_utc": 1795947627,
+            "parent_id": "t3_1y8bhd5",
+            "replies": ""
+          }
+        },
+        {
+          "kind": "t1",
+          "data": {
+            "id": "19td3v9k1hdvo",
+            "author": "lolloilpo",
+            "body": "My advice: don't install much up front. Plugins and skills are easy to add later, and starting with a pile of them makes it harder to tell what Claude does on its own vs. what some skill is pushing it to do.\n\nWhat actually made the difference for me:\n\n1. **A good CLAUDE.md.** Run `/init` in your project, then edit it by hand: how to run the tests, what not to touch, how you like to work. Short beats long.\n2. **Let it remember things.** When you correct it (\"don't do X, because Y\"), ask it to save that. Keeping the *why* with the rule is what makes it stick.\n3. **Add a skill only when you notice you're repeating yourself.** If you explain the same workflow for the third time, that's the moment to turn it into a skill, not before.\n4. **Plan mode for bigger changes.** Let it propose before it edits, at least until you trust how it works in your codebase.\n\nComing from ChatGPT, the big shift is that Claude Code works *in* your files and runs commands, so a little setup in the repo goes a lot further than any plugin.",
+            "score": 2,
+            "created_utc": 1795950045,
+            "parent_id": "t3_1y8bhd5",
+            "replies": ""
+          }
+        },
+        {
+          "kind": "t1",
+          "data": {
+            "id": "19td7enacbkox",
+            "author": "igor_dashevsky",
+            "body": "I went through the same switch. Back on ChatGPT I got tired of it being the only place that knew my context, so I started keeping everything about me and my projects in my own notes in Notion and GitHub, and had the assistant read from there instead of relying on its built-in memory. When I moved to Claude it took maybe ten minutes: pointed it at the same notes and it already knew my setup, my preferences, all of it. Nothing got lost. So my advice: before tuning Claude, get your context out of ChatGPT and into something you own.",
+            "score": 2,
+            "created_utc": 1795954805,
+            "parent_id": "t3_1y8bhd5",
+            "replies": {
+              "kind": "Listing",
+              "data": {
+                "after": null,
+                "children": [
+                  {
+                    "kind": "t1",
+                    "data": {
+                      "id": "r1",
+                      "author": "reply_one",
+                      "body": "深さ1の返信",
+                      "score": 3,
+                      "created_utc": 1795950000,
+                      "parent_id": "t1_19td7enacbkox",
+                      "replies": {
+                        "kind": "Listing",
+                        "data": {
+                          "after": null,
+                          "children": [
+                            {
+                              "kind": "t1",
+                              "data": {
+                                "id": "r2",
+                                "author": "reply_two",
+                                "body": "深さ2の返信",
+                                "score": 1,
+                                "created_utc": 1795951000,
+                                "parent_id": "t1_r1",
+                                "replies": ""
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "kind": "more",
+          "data": {
+            "id": "abc123",
+            "count": 5,
+            "children": ["abc123", "abc124"]
+          }
+        }
+      ]
+    }
+  }
+]
