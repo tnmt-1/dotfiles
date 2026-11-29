@@ -135,6 +135,12 @@ function keepChangedLines(content: string, changed: Set<number>): string {
 	return lines.map((line, index) => (kept[index] ? line : "")).join("\n");
 }
 
+// 返答などファイルにない文章を、Markdownとして全行検査する。返答はプロジェクトの文書ではないので、文章用の自前の設定を使う
+export async function lintProseText(text: string): Promise<LintIssue[]> {
+	const [issues] = await lintTexts([{ text, filePath: "reply.md" }], PROSE_CONFIG);
+	return issues ?? [];
+}
+
 export async function lintChangedFile(path: string, changed: ChangedLines, cwd: string): Promise<LintIssue[]> {
 	const extension = extname(path).toLowerCase();
 	const ownConfig = PROSE_EXTENSIONS[extension] ? PROSE_CONFIG : CODE_EXTENSIONS[extension] ? CODE_CONFIG : undefined;

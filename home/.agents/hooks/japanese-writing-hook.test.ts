@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
 	buildPromptContext,
 	changedLinesFromHookInput,
+	formatTextlintIssues,
 	handleStop,
 	mergePostToolContext,
 	promptSubmitContext,
@@ -114,5 +115,55 @@ describe("handleStop と promptSubmitContext", () => {
 			await handleStop(stopInput("s1", text), dir);
 		}
 		expect(promptSubmitContext(JSON.stringify({ session_id: "s1" }), dir, undefined)).not.toContain("前の回答");
+	});
+});
+
+// 全角と半角の間のスペース、「思います」、100字を超える1文を含む返答
+const LONG_SENTENCE = `${"設定の確認と手順の見直しを進め".repeat(7)}ました。`;
+const REPLY_WITH_TEXTLINT_ISSUES = `確認の結果を報告します。\n\n設定は test 環境で確かめました。これで問題ないと思います。\n\n${LONG_SENTENCE}\n`;
+
+describe("返答のtextlint検査", () => {
+	test("Stopは返答をtextlintでも検査し、指摘をルールごとにまとめて次の発言で渡す", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "jwh-carry-"));
+		dirs.push(dir);
+		await handleStop(JSON.stringify({ session_id: "t1", last_assistant_message: REPLY_WITH_TEXTLINT_ISSUES }), dir);
+
+		const context = promptSubmitContext(JSON.stringify({ session_id: "t1" }), dir, undefined);
+		expect(context).toContain("## 前の回答で見つかった日本語の指摘");
+		expect(context).toContain("textlint jtf-style/3.1.1.全角文字と半角文字の間（2件");
+		expect(context).toContain("textlint ja-technical-writing/ja-no-weak-phrase（1件");
+		expect(context).toContain("textlint ja-technical-writing/sentence-length（1件");
+		expect(context.match(/全角文字と半角文字の間にスペースを入れません/gu)).toHaveLength(1);
+	});
+
+	test("同じルールの指摘は1行にまとめ、行番号とメッセージは重複を除いて上限までに要約する", () => {
+		const issues = [
+			...Array.from({ length: 7 }, (_, index) => ({ line: index + 1, ruleId: "r/a", message: `違う指摘${index + 1}` })),
+			{ line: 2, ruleId: "r/b", message: "同じ指摘" },
+			{ line: 2, ruleId: "r/b", message: "同じ指摘" },
+		];
+		expect(formatTextlintIssues(issues)).toEqual([
+			"textlint r/a（7件、行 1, 2, 3, 4, 5 ほか）: 違う指摘1 / 違う指摘2 / 違う指摘3 ほか4種類",
+			"textlint r/b（2件、行 2）: 同じ指摘",
+		]);
+	});
+
+	test("ルールが多いときは件数の多い順に上限まで載せ、残りは件数だけを書く", () => {
+		const issues = Array.from({ length: 12 }, (_, index) =>
+			Array.from({ length: index + 1 }, () => ({ line: 1, ruleId: `r/${index + 1}`, message: "指摘" })),
+		).flat();
+		const lines = formatTextlintIssues(issues);
+		expect(lines).toHaveLength(9);
+		expect(lines[0]).toStartWith("textlint r/12（12件");
+		expect(lines.at(-1)).toBe("textlint ほか4ルール（10件）。");
+	});
+});
+
+describe("textlintの方針", () => {
+	test("全角と半角の間のスペース、弱い表現、1文の長さを方針に入れる", () => {
+		const context = buildPromptContext(undefined);
+		expect(context).toContain("全角文字と半角文字の間にスペースを入れない");
+		expect(context).toContain("「思います」");
+		expect(context).toContain("1文を100字以内にする");
 	});
 });

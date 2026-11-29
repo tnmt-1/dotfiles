@@ -5,7 +5,7 @@
  * 文体の方針はAGENTS.md(~/.claude/CLAUDE.md)に書き、このフックは次だけを受け持つ:
  *
  *   bun japanese-writing-hook.ts prompt    # UserPromptSubmit: 直訳造語の一覧とtextlintの方針をコンテキストに注入
- *   bun japanese-writing-hook.ts stop      # Stop: 最終回答をnoslopで検査し、重い指摘を次のpromptで渡すためにためる
+ *   bun japanese-writing-hook.ts stop      # Stop: 最終回答をnoslopとtextlintで検査し、重い指摘を次のpromptで渡すためにためる
  *   bun japanese-writing-hook.ts posttool  # PostToolUse(Write|Edit): 書き込んだファイルの指摘をnoslopとtextlintから渡す
  *
  * textlintの検査は、隣の textlint/ にある。textlintとプラグインは textlint/node_modules に入れる（cd textlint && bun install）。
@@ -17,7 +17,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ChangedLines, lintChangedFile } from "./textlint/textlint";
+import { type ChangedLines, type LintIssue, lintChangedFile, lintProseText } from "./textlint/textlint";
 
 const NOSLOP_CONFIG_PATH = join(homedir(), ".config", "noslop", "config.toml");
 const NG_WORD_RULE_PREFIX = "JA";
@@ -135,6 +135,40 @@ export function findNoslopIssues(text: string, cwd: string | undefined): string[
 	return issues;
 }
 
+// 返答のtextlintの指摘を渡すときの上限。ルール、行番号、メッセージの種類が多いときは残りを件数だけにする
+const MAX_TEXTLINT_RULES = 8;
+const MAX_TEXTLINT_LINES = 5;
+const MAX_TEXTLINT_MESSAGES = 3;
+
+// 同じルールの指摘を1行にまとめ、件数の多いルールから順に並べる
+export function formatTextlintIssues(issues: LintIssue[]): string[] {
+	const byRule = new Map<string, LintIssue[]>();
+	for (const issue of issues) {
+		const list = byRule.get(issue.ruleId) ?? [];
+		list.push(issue);
+		byRule.set(issue.ruleId, list);
+	}
+
+	const rules = [...byRule].sort((a, b) => b[1].length - a[1].length);
+	const lines = rules.slice(0, MAX_TEXTLINT_RULES).map(([ruleId, ruleIssues]) => {
+		const lineNumbers = [...new Set(ruleIssues.map((issue) => issue.line))].sort((a, b) => a - b);
+		const moreLines = lineNumbers.length > MAX_TEXTLINT_LINES ? " ほか" : "";
+		const shownLines = lineNumbers.slice(0, MAX_TEXTLINT_LINES).join(", ") + moreLines;
+		const messages = [...new Set(ruleIssues.map((issue) => issue.message))];
+		const restMessages = messages.length - MAX_TEXTLINT_MESSAGES;
+		const moreMessages = restMessages > 0 ? ` ほか${restMessages}種類` : "";
+		const shownMessages = messages.slice(0, MAX_TEXTLINT_MESSAGES).join(" / ") + moreMessages;
+		return `textlint ${ruleId}（${ruleIssues.length}件、行 ${shownLines}）: ${shownMessages}`;
+	});
+
+	const rest = rules.slice(MAX_TEXTLINT_RULES);
+	if (rest.length > 0) {
+		const count = rest.reduce((sum, [, ruleIssues]) => sum + ruleIssues.length, 0);
+		lines.push(`textlint ほか${rest.length}ルール（${count}件）。`);
+	}
+	return lines;
+}
+
 interface HookInput {
 	cwd?: string;
 	prompt?: string;
@@ -190,6 +224,9 @@ const TEXTLINT_POLICY = `## 日本語の表記(textlintで検査する)
 - 一文の中で同じ助詞(は、に、が、を)を2回使わない。文を分けるか、言い換える
 - 二重否定(「〜しないわけではない」など)を使わない
 - ら抜き言葉(「見れる」「来れる」など)を使わない
+- 全角文字と半角文字の間にスペースを入れない(「test 環境」ではなく「test環境」)
+- 「思います」「かもしれない」などの弱い表現を使わず、言い切る
+- 1文を100字以内にする。長くなったら文を分ける
 `;
 
 export function buildPromptContext(ngWordsPolicy: string | undefined): string {
@@ -241,7 +278,7 @@ export async function handleStop(raw: string, dir: string = CLAUDE_PENDING_DIR):
 				: "";
 	if (!JAPANESE_TEXT.test(text) || CONTROL_REPLY.test(text.trim())) return;
 
-	const issues = findNoslopIssues(text, input.cwd);
+	const issues = [...findNoslopIssues(text, input.cwd), ...formatTextlintIssues(await lintProseText(text))];
 	if (hasUnclosedFence(text)) issues.unshift("コードフェンスが閉じていない");
 	if (issues.length === 0) return;
 

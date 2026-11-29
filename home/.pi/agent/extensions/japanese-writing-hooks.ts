@@ -10,7 +10,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  *
  * 文体の方針はAGENTS.mdに書き、この拡張は次だけを受け持つ:
  *   - 直訳造語の一覧とtextlintの方針をシステムプロンプトのsectionsへ入れる
- *   - 最終回答をnoslopで検査し、指摘をためて次の発言でモデルにだけ渡す。書き直しは求めない
+ *   - 最終回答をnoslopとtextlintで検査し、指摘をためて次の発言でモデルにだけ渡す。書き直しは求めない
  *   - write/editで書き込んだファイルのnoslopの指摘と、書き換えた行のtextlintの指摘をツール結果に添える
  *
  * 検査の処理は、Claude Code用のフックから複製した ../japanese-writing/hook.ts が受け持つ。
