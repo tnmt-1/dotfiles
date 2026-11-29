@@ -1,6 +1,6 @@
 ---
 name: writing-prefs
-description: 人に読ませる日本語の文章（報告、返答、文書の下書き、用語の定義文、メールやチャットの返信）を書く・直すときの、ユーザーの好みと書き手の決め方。書く段を Antigravity の Gemini 4 Neon のワーカーに任せる決まりと、案件によらない文章の好み（内訳の書き方、前提を書いて答える、エンジニアでない読み手への書き方、現状を先に書く、指摘への答えをそろえる）を扱う。人に読ませる文章を書くときは ja-text-check と一緒に使う。コードとコミットメッセージには使わない。
+description: 人に読ませる日本語の文章（報告、返答、文書の下書き、用語の定義文、メールやチャットの返信）を書く・直すときの、ユーザーの好みと書き手の決め方。書く段をpiのGemini 4 Neon（github-copilot）のワーカーに任せる決まりと、案件によらない文章の好み（内訳の書き方、前提を書いて答える、エンジニアでない読み手への書き方、現状を先に書く、指摘への答えをそろえる）を扱う。人に読ませる文章を書くときはja-text-checkと一緒に使う。コードとコミットメッセージには使わない。
 ---
 
 # 文章の好み
@@ -9,8 +9,8 @@ description: 人に読ませる日本語の文章（報告、返答、文書の�
 
 ## 書き手の決め方
 
-- 人に読ませる文章を書く・直す段は、AntigravityのGemini 4 Neon（effort medium）のワーカーに書かせる
-  - 起動: `orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort medium`
+- 人に読ませる文章を書く・直す段は、piのGemini 4 Neon（github-copilot/gemini-4-neon、effort medium）のワーカーに書かせる
+  - 起動: `orca orchestration worker-start --agent pi --model github-copilot/gemini-4-neon --effort medium`
   - 指示書には、読み手、媒体、材料、この節以外の決まりを写す。「日本語で書く」も必ず入れる。英語で返ってきたことがある
 - 作業そのもの（調査、編集、オートメーションの基本操作）のモデルは、設定のままでよい
 - 書かせた文章は、事実と数字が材料と合っているかを自分で確かめてから渡す
