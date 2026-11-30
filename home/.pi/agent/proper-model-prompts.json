@@ -1,0 +1,21 @@
+{
+  "defaults": false,
+  "prompts": [
+    {
+      "models": ["*"],
+      "file": "~/.agents/common.md"
+    },
+    {
+      "models": ["*", "!*gemini*"],
+      "file": "~/.agents/writing.md"
+    },
+    {
+      "models": ["*claude*"],
+      "file": "model-prompts/claude.md"
+    },
+    {
+      "models": ["*gemini*"],
+      "file": "model-prompts/gemini.md"
+    }
+  ]
+}
