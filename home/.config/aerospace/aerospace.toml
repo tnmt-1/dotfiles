@@ -297,6 +297,11 @@ run = 'move-node-to-workspace 1'
 if.app-id = 'org.mozilla.firefox'
 run = 'move-node-to-workspace 1'
 
+# Ardia → workspace 1
+[[on-window-detected]]
+if.app-id = 'com.ardia.browser'
+run = 'move-node-to-workspace 1'
+
 # Cmux → workspace 2
 [[on-window-detected]]
 if.app-id = 'com.cmuxterm.app'
