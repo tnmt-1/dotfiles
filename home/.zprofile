@@ -10,3 +10,4 @@
 #eval "$(/opt/homebrew/bin/brew shellenv)"
 
 #alias ncg='nix-collect-garbage -d'
+export PATH="$HOME/.local/bin:$PATH"
