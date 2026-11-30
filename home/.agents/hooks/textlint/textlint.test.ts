@@ -7,6 +7,7 @@ import { lintChangedFile } from "./textlint";
 // ja-no-redundant-expressionが「する事ができる」を冗長な表現として指摘する
 const REDUNDANT = "設定を確認する事ができる。";
 const REDUNDANT_RULE = "ja-technical-writing/ja-no-redundant-expression";
+const COLON_RULE = "colon-style";
 
 const dirs: string[] = [];
 function makeDir(): string {
@@ -99,6 +100,48 @@ describe("lintChangedFile", () => {
 	test("コメント用プラグインの対応言語にないファイルは検査しない", async () => {
 		const { dir, path } = writeFixture("a.rb", `# ${REDUNDANT}\n`);
 		expect(await lintChangedFile(path, "all", dir)).toEqual([]);
+	});
+
+	test("全角のコロンと、見出しや見出し代わりの行の末尾のコロンを指摘する", async () => {
+		const { dir, path } = writeFixture(
+			"a.md",
+			[
+				"設定は次のとおりです：有効。",
+				"",
+				"## 決めてほしいこと:",
+				"",
+				"**書いてもらうこと**：",
+				"",
+				"**書いてもらうこと:**",
+				"",
+				"仕様書に書いてもらうこと:",
+				"",
+				"- 表を作ります。",
+				"",
+			].join("\n"),
+		);
+		const issues = await lintChangedFile(path, "all", dir);
+		const colonLines = issues.filter((issue) => issue.ruleId === COLON_RULE).map((issue) => issue.line);
+		expect(colonLines).toEqual([1, 3, 5, 7, 9]);
+	});
+
+	test("半角のコロンのあとに本文が続く書き方と、コードの中のコロンは指摘しない", async () => {
+		const { dir, path } = writeFixture(
+			"a.md",
+			[
+				"- **スキルの探し方**: 表にします。",
+				"- 例: 有効にします。",
+				"",
+				"07:45に`a：b`を確認しました。",
+				"",
+				"```",
+				"キー：値",
+				"```",
+				"",
+			].join("\n"),
+		);
+		const issues = await lintChangedFile(path, "all", dir);
+		expect(issues.filter((issue) => issue.ruleId === COLON_RULE)).toEqual([]);
 	});
 
 	test("プロジェクトに.textlintrcがあればその設定を使う", async () => {

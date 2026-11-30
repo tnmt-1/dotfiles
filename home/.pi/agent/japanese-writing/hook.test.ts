@@ -298,5 +298,6 @@ describe("textlintの方針", () => {
 		expect(context).toContain("全角文字と半角文字の間にスペースを入れない");
 		expect(context).toContain("「思います」");
 		expect(context).toContain("1文を100字以内にする");
+		expect(context).toContain("見出し代わりの行の末尾にはコロンを付けない");
 	});
 });
