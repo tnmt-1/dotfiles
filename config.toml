@@ -11,3 +11,10 @@ default_strategy = "marker"
 src = "home"
 # `~` expands to $HOME / $USERPROFILE per OS at apply time, no Tera needed.
 dst = "~"
+
+# ~/.codex/AGENTS.md: Codexは`@`の読み込みに対応しないため、共有の指示を埋め込んで生成する
+[[hook]]
+name = "codex-agents"
+script = ".yui/bin/codex-agents.sh"
+when_run = "every"
+phase = "post"
