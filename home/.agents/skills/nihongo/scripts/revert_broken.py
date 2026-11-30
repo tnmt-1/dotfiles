@@ -20,7 +20,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from check_meaning import check, norm, MODALITY, NEG, NUM, CONTENT  # noqa: E402
+from check_meaning import check, norm, MODALITY, NAME, NEG, NUM, CONTENT  # noqa: E402
 
 SENT = re.compile(r"[^。！？!?\n]+[。！？!?]?")
 
@@ -106,9 +106,9 @@ def has(s, ws):
 # 依頼文の読み方。値が依頼に出てくるだけでは「変えてよい」にしない。
 # その値が出てくる依頼の文に、変える指示があり、残す・変えない指示が無い時だけ、頼まれた直しとみなす。
 KEEP = re.compile(r"維持|そのまま|元のまま|変更しない|変えない|変えず|変更せず|残して|残す|保持|しないで|せずに|(?:変える|変更する|直す|修正する)必要(?:は|が)(?:ない|ありません)")
-CHANGE = re.compile(r"変更|変え|置き換|置換|書き換|直して|伏せ|非公開|マスク|隠|にして|にする|に修正|削除|消して|消す|外して|除いて|取り除")
+CHANGE = re.compile(r"変更|変え|置き換|置換|書き換|直して|伏せ|非公開|マスク|匿名化|仮名化|隠|にして|にする|に修正|削除|消して|消す|外して|除いて|取り除")
 MASK = re.compile(r"[［\[【〔(（][^］\]】〕)）]{1,12}[］\]】〕)）]|[●○＊*×Xx]{2,}")
-MASK_WORDS = re.compile(r"伏せ|伏字|非公開|マスク|隠|黒塗り|置き換")
+MASK_WORDS = re.compile(r"伏せ|伏字|非公開|マスク|匿名|仮名|隠|黒塗り|置き換")
 MASK_PLAIN = r"非公開|伏せ字|伏字|非表示|秘匿"   # 括弧なしで書かれた伏字
 EMAIL = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"
 PHONE = r"\+?[0-9０-９]{2,4}[-－‐][0-9０-９]{2,4}[-－‐][0-9０-９]{3,4}|[0-9０-９]{10,11}"
@@ -116,10 +116,10 @@ VALUE = re.compile(EMAIL + "|" + PHONE)
 PHONE_MASK = r"[0-9０-９*＊●×]{2,4}[-－‐][0-9０-９*＊●×]{2,4}[-－‐][0-9０-９*＊●×]{3,4}"
 # 14:00 のようなコロンの時刻は、1つの値として扱う（14 と :00 に分けない）。
 CLOCK = r"[0-9０-９]{1,2}[:：][0-9０-９]{2}(?![0-9０-９])"
-TOKEN = re.compile("|".join([PHONE_MASK, MASK.pattern, MASK_PLAIN, EMAIL, PHONE, CLOCK, NUM.pattern, r"[\s\S]"]))
+TOKEN = re.compile("|".join([PHONE_MASK, MASK.pattern, MASK_PLAIN, EMAIL, PHONE, CLOCK, NUM.pattern, NAME.pattern, r"[\s\S]"]))
 AFTER_VALUE = re.compile(r"^(?:まで|宛て|宛|へ|に)")
 DELETE = re.compile(r"削除|消して|消す|外して|除いて|取り除")
-REDACT = re.compile(r"伏せ|伏字|非公開|マスク|隠|黒塗り")
+REDACT = re.compile(r"伏せ|伏字|非公開|マスク|匿名|仮名|隠|黒塗り")
 
 
 def req_clauses(request):
@@ -157,6 +157,12 @@ def matches_target(value, label, clause):
     """項目が指定されていれば、同じ値の別項目には許可を広げない。"""
     m = re.match(r"(.+?)(?:を|は|が)", clause.strip())
     target = re.sub(r"(?:だけ|のみ)$", "", m.group(1)) if m else ""
+    if target in ("", "個人情報", "全文", "全体") and re.search(r"匿名化|仮名化", clause):
+        return bool(VALUE.fullmatch(value) or NAME.fullmatch(value))
+    # 「電話番号と担当者名を伏せる」のように、連絡先と人名が列挙された依頼。
+    fields = target.split("と")
+    if len(fields) > 1 and all(re.search(r"(?:電話番号|メールアドレス|連絡先|氏名|人名|名前|担当者名)$", f) for f in fields):
+        return any(matches_target(value, label, f + "を") for f in fields)
     # 「電話番号の市外局番以外」のような部分指定も、電話番号に対する操作。
     target = re.sub(r"^(電話番号|電話|番号)の.+以外$", r"\1", target)
     if target.endswith(value) and target != value:
@@ -176,6 +182,9 @@ def matches_target(value, label, clause):
             return bool(re.fullmatch(PHONE, value))
         if target in ("メール", "メールアドレス", "アドレス", "連絡先"):
             return bool(re.fullmatch(EMAIL, value))
+        if NAME.fullmatch(value):
+            return target in ("氏名", "人名", "名前", "個人情報") or bool(
+                label and target in (label + "者", label + "者名", label + "名", label + "の名前", label + "の氏名"))
         return False
     return value in clause or bool(label and label in clause)
 
@@ -239,6 +248,21 @@ def allowed_new(seg, request, old="", before=""):
     seg = seg.strip()
     if not seg or not request:
         return False
+    if NAME.fullmatch(old) and (NAME.fullmatch(seg) or is_mask(seg)):
+        # 連絡先と同時に人名も仮名にする依頼では、実名を持ち戻さない。
+        label = label_of(before)
+        clauses = req_clauses(request)
+        if any(KEEP.search(c) and matches_target(old, label, c) for c in clauses):
+            return False
+        for c in clauses:
+            if KEEP.search(c):
+                continue
+            if matches_target(old, label, c) and REDACT.search(c):
+                return True
+            # 「匿名化してください」「登場人物を仮名に」など、元の名前や変更先を
+            # 指定しない匿名化もある。連絡先だけを匿名化する指示とは区別する。
+            if re.search(r"仮名|匿名", c) and not re.search(r"電話|メール|アドレス|連絡先", c):
+                return True
     if is_mask(seg):
         if not (MASK_WORDS.search(norm(request)) or seg in norm(request)):
             return False
@@ -274,7 +298,16 @@ def keep_requested(orig, draft, request):
     for op, a1, a2, b1, b2 in sm.get_opcodes():
         old, new = "".join(A[a1:a2]), "".join(B[b1:b2])
         before = "".join(A[:a1])
-        if op in ("replace", "insert") and allowed_new(new, request, old, before):
+        if op == "replace" and is_mask(new) and a2 - a1 > 1 and VALUE.search(old):
+            # 差分が「電話番号＋後続の節 → 伏字」を一括置換にした時も、伏せるのは値だけ。
+            contacts = [i for i in range(a1, a2) if VALUE.fullmatch(A[i])]
+            if len(contacts) == 1:
+                i = contacts[0]
+                if allowed_new(new, request, A[i], "".join(A[:i])):
+                    out.append("".join(A[a1:i]) + new + "".join(A[i + 1:a2]))
+                    continue
+            out.append(old)
+        elif op in ("replace", "insert") and allowed_new(new, request, old, before):
             out.append(new)
         elif op == "insert":
             continue
@@ -352,15 +385,15 @@ def one_pass(src, dst, request="", items=None):
     def put(i, sent):
         if i in replace or i in protected or sent in used:
             return
-        # 戻した後も、消す・伏せるよう頼まれた値（メールアドレスや電話番号）が残るなら、自動では戻さない。
-        # 1文を2文に分けた時など、伏せた所を引き継げない時に起きる。残っている候補として見せる（Issue #23）。
-        if has_requested_value(keep_requested(sent, D[i][2], request), request):
-            return
         # 原文の2文以上を1文にまとめた文なら、まとめた元の文を全部戻す（片方だけ戻して中身を落とさない）
         group = [s[2] for k, s in enumerate(S) if owner[k] == i and s[2] not in used]
         if sent not in group:
             group = [sent]
-        replace[i] = "".join(group)
+        original = "".join(group)
+        # 結合した別の文も含め、伏字を引き継げない場合は候補として残す（Issue #23）。
+        if has_requested_value(keep_requested(original, D[i][2], request), request):
+            return
+        replace[i] = original
         used.update(group)
         # 原文の1文を直した文で2文に分けていたら、隣の片割れも消す（片方だけ戻して中身を二重にしない）
         if len(group) == 1:
@@ -411,7 +444,12 @@ def one_pass(src, dst, request="", items=None):
                 if kind == "lost" and not has(s[2], ws):
                     continue
                 i, sc = best(s[2], D)
-                if i is None or sc < 0.45:
+                if i is None:
+                    continue
+                if sc < 0.45 and has_requested_value(s[2], request):
+                    # 長い連絡先が短い伏字になると、正しい相手でも元の文との近さは下がる。
+                    sc = sim(keep_requested(s[2], D[i][2], request), D[i][2])
+                if sc < 0.45:
                     continue
                 if kind == "lost" and has(D[i][2], ws):
                     continue

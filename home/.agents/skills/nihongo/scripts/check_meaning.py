@@ -47,7 +47,7 @@ NUM = re.compile(
     r"(?:(?<![0-9０-９A-Za-z])[-−▲△])?[0-9０-９]+(?:[.,][0-9]+)?\s*"
     r"(?:(?:%|％|件|回|分|秒|時間|時|日|週|ヶ月|か月|カ月|月|年|円|万|億|"
     r"人|名|個|行|文字|字|歳|才|枚|台|本|杯|冊|部|点|倍|割|階|番|位|°C|度|℃|"
-    r"TB|MB|GB|KB|ms|px|mg|kg|km|cm|mm|ml|mL|g|m|L|t)(?![A-Za-z]))?"
+    r"[KMGTPEZY]iB|TB|MB|GB|KB|ms|px|mg|kg|km|cm|mm|ml|mL|g|m|L|t)(?![A-Za-z]))?"
 )
 # 発信者・組織の名前と、公式らしさを出す言葉。原文に無いのに増えたら出す（なりすましや、書いていない権威の足し）。
 ORG_SUFFIX = (r"銀行|信用金庫|信金|証券|生命|保険|株式会社|有限会社|市役所|区役所|町役場|村役場|役所|役場|税務署|警察署|警察|"
@@ -77,6 +77,7 @@ CONTENT = re.compile(r"[一-龥々]{2,}|[ァ-ヴー]{3,}|[A-Za-z][A-Za-z0-9_\-./
 
 def norm(s):
     s = unicodedata.normalize("NFKC", s)
+    s = re.sub(r"(?<=[0-9])[ \t]+(?=[KMGTPEZY]iB(?![A-Za-z]))", "", s)
     s = s.replace("```", "\n")
     s = re.sub(r"(?<![0-9.:/])([01]?[0-9]|2[0-4]):00(?![0-9:])", lambda m: f"{int(m.group(1))}時", s)
     s = re.sub(
@@ -112,7 +113,8 @@ def count_markers(text, table):
 # 直した文で別の組に移っていないかを見る（担当や時刻の入れ替わり、否定の入れ替わり）。
 CLAUSE = re.compile(r"[^、。！？!?\n]+")
 TOPIC_ONE = re.compile(r"\s*(?:(?:また|なお|ただし|そして)、?)?([^\s、。はが]{1,12})(?:は|が)")
-NAME = re.compile(r"[一-龥々ァ-ヴー]{1,6}(?:さん|様|氏|くん|君|先生|部長|課長)")
+HONORIFIC = r"(?:さん|様|氏|くん|君|先生|部長|課長)"
+NAME = re.compile(r"[一-龥々ァ-ヴー]{1,6}" + HONORIFIC)
 NOT_TOPIC = {"で", "に", "と", "も", "それ", "これ", "あれ", "ここ", "今"}
 
 
@@ -154,6 +156,12 @@ def check_pairs(a, b):
         if c["topic"] not in by_topic:
             continue
         cands = by_topic[c["topic"]]
+        # 同じ項目に一人ずつ書かれていれば、原文の名前が他の節にも残らない交代を拾える。
+        # 「佐藤さん → 佐藤様」のように敬称だけを直した場合は対象外。
+        if len(cands) == 1 and len(c["names"]) == len(cands[0]["names"]) == 1:
+            old, new = c["names"][0], cands[0]["names"][0]
+            if old not in all_b and re.sub(HONORIFIC + "$", "", old) != re.sub(HONORIFIC + "$", "", new):
+                out.append(f"[組み合わせ] 「{c['shown']}」と組の人名が変わった（{old} → {new}）")
         # 人名・数値：原文でこの話題と組になっていた物が、直した文にあるのに、同じ話題の節には無い
         for kind, items in (("人名", c["names"]), ("数値・日時", c["nums"])):
             for x in items:
