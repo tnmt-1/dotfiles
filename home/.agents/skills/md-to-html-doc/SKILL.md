@@ -32,6 +32,7 @@ description: Markdownの文書をそのままHTMLに置き換えるのではな�
 ## 守ること
 
 - `zukai` の「ユーザーの決まり」はこのスキルの指示より優先する
+- 既定の書体はGoogle FontsのMurecho（400と700）にする。書体については`zukai`の決まりよりこの指定を優先する。`<head>`に`<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Murecho:wght@400;700&display=swap" rel="stylesheet">`を書き、`body`の`font-family`を`"Murecho","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif`にする
 - 元の文書にない事実、仕様、数値、分岐を足さない。元の文書から導いた文を足した場合は手順 10 で報告する
 - 条件、例外、注意、未確認の事項、コード、設定値を省かない
 - ユーザーから構成や表現の指摘を受けたら、指摘箇所だけを直すのではなく手順 1 からやり直す
