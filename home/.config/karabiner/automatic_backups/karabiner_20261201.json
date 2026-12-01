@@ -4,6 +4,24 @@
             "complex_modifications": {
                 "rules": [
                     {
+                        "description": "Right Option → Meh (⌃⌥⌘) for AeroSpace",
+                        "manipulators": [
+                            {
+                                "from": {
+                                    "key_code": "right_option",
+                                    "modifiers": { "optional": ["any"] }
+                                },
+                                "to": [
+                                    {
+                                        "key_code": "left_option",
+                                        "modifiers": ["left_control", "left_command"]
+                                    }
+                                ],
+                                "type": "basic"
+                            }
+                        ]
+                    },
+                    {
                         "description": "Transform Space to fullwidth space in IME ON (ja) mode",
                         "enabled": false,
                         "manipulators": [
@@ -245,7 +263,11 @@
                     "simple_modifications": [
                         {
                             "from": { "key_code": "caps_lock" },
-                            "to": [{ "key_code": "right_control" }]
+                            "to": [{ "key_code": "left_control" }]
+                        },
+                        {
+                            "from": { "key_code": "japanese_pc_katakana" },
+                            "to": [{ "key_code": "right_option" }]
                         },
                         {
                             "from": { "key_code": "left_command" },
@@ -320,14 +342,14 @@
                     "simple_modifications": [
                         {
                             "from": { "key_code": "caps_lock" },
-                            "to": [{ "key_code": "right_command" }]
-                        },
-                        {
-                            "from": { "key_code": "left_command" },
                             "to": [{ "key_code": "left_control" }]
                         },
                         {
-                            "from": { "key_code": "left_control" },
+                            "from": { "key_code": "left_command" },
+                            "to": [{ "key_code": "left_option" }]
+                        },
+                        {
+                            "from": { "key_code": "left_option" },
                             "to": [{ "key_code": "left_command" }]
                         }
                     ]
@@ -350,6 +372,10 @@
                         {
                             "from": { "key_code": "left_option" },
                             "to": [{ "key_code": "left_command" }]
+                        },
+                        {
+                            "from": { "key_code": "japanese_pc_katakana" },
+                            "to": [{ "key_code": "right_option" }]
                         }
                     ]
                 },
@@ -360,16 +386,45 @@
                         "product_id": 53287,
                         "vendor_id": 13364
                     },
+                    "ignore": false,
+                    "swap_grave_accent_and_non_us_backslash": true,
+                    "treat_as_built_in_keyboard": true
+                },
+                {
+                    "identifiers": { "is_keyboard": true },
+                    "simple_modifications": [
+                        {
+                            "from": { "key_code": "right_command" },
+                            "to": [{ "key_code": "right_option" }]
+                        }
+                    ]
+                },
+                {
+                    "identifiers": {
+                        "is_keyboard": true,
+                        "product_id": 9760,
+                        "vendor_id": 6645
+                    },
+                    "simple_modifications": [
+                        {
+                            "from": { "key_code": "right_command" },
+                            "to": [{ "key_code": "right_option" }]
+                        }
+                    ]
+                },
+                {
+                    "identifiers": {
+                        "is_keyboard": true,
+                        "is_pointing_device": true,
+                        "product_id": 1811,
+                        "vendor_id": 13364
+                    },
                     "ignore": false
                 }
             ],
             "name": "Default profile",
             "selected": true,
             "simple_modifications": [
-                {
-                    "from": { "key_code": "grave_accent_and_tilde" },
-                    "to": [{ "key_code": "escape" }]
-                },
                 {
                     "from": { "key_code": "japanese_pc_nfer" },
                     "to": [{ "key_code": "japanese_eisuu" }]
@@ -2306,6 +2361,7 @@
                     },
                     {
                         "description": "【 UTILITY 】\t ★★★★★ \t 左 Command（ ⌘ ）単押し ▶︎ Enter（ ⏎ ）",
+                        "enabled": false,
                         "manipulators": [
                             {
                                 "description": " LEFT COMMAND ALONE ▶︎ RETURN ",
@@ -2321,6 +2377,7 @@
                     },
                     {
                         "description": "【 UTILITY 】\t ★★★★★ \t 右 Command（ ⌘ ）単押し ▶︎ Delete（ ⌫ ）",
+                        "enabled": false,
                         "manipulators": [
                             {
                                 "description": " RIGHT COMMAND ALONE ▶︎ DELETE ",
@@ -2474,6 +2531,45 @@
                         {
                             "from": { "key_code": "left_option" },
                             "to": [{ "key_code": "left_command" }]
+                        }
+                    ]
+                },
+                {
+                    "identifiers": {
+                        "is_keyboard": true,
+                        "is_pointing_device": true,
+                        "product_id": 53287,
+                        "vendor_id": 13364
+                    },
+                    "ignore": false
+                },
+                {
+                    "identifiers": {
+                        "is_keyboard": true,
+                        "product_id": 24814,
+                        "vendor_id": 6127
+                    },
+                    "simple_modifications": [
+                        {
+                            "from": { "key_code": "caps_lock" },
+                            "to": [{ "key_code": "left_control" }]
+                        },
+                        {
+                            "from": { "key_code": "left_command" },
+                            "to": [{ "key_code": "left_option" }]
+                        },
+                        {
+                            "from": { "key_code": "left_option" },
+                            "to": [{ "key_code": "left_command" }]
+                        }
+                    ]
+                },
+                {
+                    "identifiers": { "is_keyboard": true },
+                    "simple_modifications": [
+                        {
+                            "from": { "key_code": "right_command" },
+                            "to": [{ "key_code": "right_option" }]
                         }
                     ]
                 }
