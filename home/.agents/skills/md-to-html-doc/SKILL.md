@@ -13,7 +13,7 @@ description: Markdownの文書をそのままHTMLに置き換えるのではな�
    - 資料の目的: 読み手がこの資料を読んで何を判断し、何をするか
    - 読み手: 誰がどこまで読むか（複数いる場合はそれぞれの読む範囲）
    - 情報の仕分け: 主要な結論、重要事項、詳細、補足
-2. `zukai` スキルを読み、「ユーザーの決まり」と手順 1・2・4・5 に従う（決まりの読み直し、`frontend-design` と `unslop` の確認、見た目の方向、トークン）。ユーザーやプロジェクトの指定デザインシステムがあれば、トークンはそれに合わせる。
+2. `zukai` スキルを読み、「ユーザーの決まり」と手順 1・2・4・5 に従う（決まりの読み直し、`frontend-design` と `unslop-design` の確認、見た目の方向、トークン）。ユーザーやプロジェクトの指定デザインシステムがあれば、トークンはそれに合わせる。
 3. [情報設計の基準](references/information-design.md)に沿って構成案を作る。構成案は、節ごとに「載せる情報」「選ぶ表現」「元の文書の節」を並べた表にする。表現は [情報と表現の対応](references/representations.md) から選ぶ。
 4. 構成案が [情報設計の基準](references/information-design.md) の「元の文書の順のまま」に該当しないか確かめる。該当する場合は手順 3 に戻る。
 5. HTML と CSS を書く。`zukai` の手順 6 と [HTMLを書くときの注意](references/html-pitfalls.md) に従う。
@@ -21,10 +21,10 @@ description: Markdownの文書をそのままHTMLに置き換えるのではな�
 7. [文章の推敲](references/wording.md)に沿って文章を推敲する。
    1. `scripts/diff-from-source.py <HTML> <元のMarkdown>` を実行し、画面上の文のうち元の文書にない文を一覧にする。一覧の文を「書かない型」と照らし合わせ、該当する文を直す。
    2. 文を直したら 1 を再実行する。
-8. [完成条件](references/review-checklist.md)と `zukai` の手順 9（`unslop` の Checklist とユーザーの決まり）を 1 つずつ確認する。満たさない項目があれば該当する手順に戻る。
+8. [完成条件](references/review-checklist.md)と `zukai` の手順 9（`unslop-design` の Checklist とユーザーの決まり）を 1 つずつ確認する。満たさない項目があれば該当する手順に戻る。
 9. 公開する。置き場所と `<head>` の書き方は `zukai` の決まり 4 に従う。
 10. 次の 4 点を報告する。
-    - 手順 2 で決めた見た目の方向（`unslop` の 5 行）
+    - 手順 2 で決めた見た目の方向（`unslop-design` の 5 行）
     - 情報ごとに選んだ表現
     - 元の文書にない表現を補った箇所とその根拠
     - 表示を確認した幅と、未確認の幅
