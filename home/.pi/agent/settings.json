@@ -20,7 +20,9 @@
     "npm:billion-context",
     "npm:@crazygit/pi-codex-image-gen",
     "git:github.com/michael-denyer/pstack-claude",
-    "npm:@ryan_nookpi/pi-extension-headroom"
+    "npm:@ryan_nookpi/pi-extension-headroom",
+    "npm:@tigorhutasuhut/pi-rules",
+    "npm:@jordyvanvorselen/pi-claude-hooks"
   ],
   "collapseChangelog": true,
   "treeFilterMode": "default",
