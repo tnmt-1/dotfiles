@@ -13,6 +13,11 @@
  * - 満たさなければメッセージを差し込んで、もう1回応答させる。同じ変更に対しては MAX_CONTINUES 回まで。
  *   前回と同じ指摘になったら（失敗を見たうえで報告している）、続けさせずに指摘を表示して終える
  *
+ * 人がテストの前後比較を省くと決めた作業では、そのワークツリーのgitのディレクトリにSKIP_FILEを置く。
+ * 置き場所は `git rev-parse --path-format=absolute --git-path test-regression-guard-skip` で分かる。
+ * 中身には省く理由を書く。拡張は前後比較を求めず、省いたことと理由を表示する。作業が終わったら消す。
+ * gitのディレクトリに置くのは、作業ツリーに置くとjjが変更として取り込むため。
+ *
  * 時刻ではなくハッシュで照らすので、bash での変更、git checkout での巻き戻し、前のセッションの記録も正しく扱える。
  * shortcut: 変更したかどうかは edit / write でだけ見る。bash だけで .py を変えたセッションは検査しない。
  * shortcut: git のないリポジトリ（jj だけ）ではハッシュがいつも同じになり、照合が効かない。
@@ -27,6 +32,7 @@ const RUNS_FILE = "/tmp/test-failures-runs/runs.tsv";
 const SCRIPT = "~/projects/cdm/.omp/skills/cdm-mode/scripts/record_test_failures.sh";
 // test_failures.sh の code_hash と同じコマンドにする
 const CODE_HASH = "git ls-files -z --cached --others --exclude-standard -- '*.py' | xargs -0 shasum 2>/dev/null | shasum | cut -d' ' -f1";
+const SKIP_FILE = "test-regression-guard-skip";
 const MAX_CONTINUES = 2;
 const MAX_LISTED = 10;
 // Python のテストを実行できるリポジトリだけを対象にする
@@ -94,6 +100,21 @@ function repoRoot(dir: string): string | null {
 	return null;
 }
 
+/** 前後比較を省く印があれば、その中身（省く理由）を返す。gitのないリポジトリではnull */
+function skipReason(root: string): string | null {
+	let path: string;
+	try {
+		path = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-path", SKIP_FILE], {
+			cwd: root,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		}).trim();
+	} catch {
+		return null;
+	}
+	return existsSync(path) ? readFileSync(path, "utf8").trim() : null;
+}
+
 function codeHash(root: string): string {
 	return execFileSync("sh", ["-c", CODE_HASH], { cwd: root, encoding: "utf8" }).trim();
 }
@@ -142,10 +163,21 @@ export default function (pi: ExtensionAPI) {
 		const messages: string[] = [];
 		let retry = false;
 		for (const [root, entry] of changes) {
+			// 変更したあとでワークツリーごと消したときは、比べるコードがない
+			if (!existsSync(root)) {
+				changes.delete(root);
+				continue;
+			}
 			const nowHash = codeHash(root);
 			if (nowHash === entry.beforeHash) {
 				// 変更が失敗したか、元に戻した
 				changes.delete(root);
+				continue;
+			}
+			const reason = skipReason(root);
+			if (reason !== null) {
+				changes.delete(root);
+				messages.push(`[test-regression-guard] ${root}: 前後比較を省きました（理由: ${reason || "書かれていません"}）。`);
 				continue;
 			}
 			const verdict = evaluate(runs.filter((r) => r.root === root), entry.beforeHash, nowHash, readLines);
