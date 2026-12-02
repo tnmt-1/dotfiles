@@ -1,6 +1,6 @@
 {
   "lastChangelogVersion": "1.7.0",
-  "theme": "dark/dark",
+  "theme": "light/dark",
   "defaultProvider": "claude-native",
   "defaultModel": "claude-opus-5-5",
   "defaultThinkingLevel": "high",
@@ -19,7 +19,8 @@
     "npm:pi-claude-native",
     "npm:billion-context",
     "npm:@crazygit/pi-codex-image-gen",
-    "git:github.com/michael-denyer/pstack-claude"
+    "git:github.com/michael-denyer/pstack-claude",
+    "npm:@ryan_nookpi/pi-extension-headroom"
   ],
   "collapseChangelog": true,
   "treeFilterMode": "default",
