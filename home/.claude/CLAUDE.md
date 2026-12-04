@@ -1,21 +1,2 @@
-# CLAUDE.md
-
-## 安全管理
-
-- `/tmp` や `$TMPDIR` 配下の一時ファイルを削除するときは、他のコマンドと連結せず、展開済みの絶対パスを指定して単独で実行する（例: `rm -rf /tmp/yomi/.yomiyasu`）
-
-## Git・PR操作
-
-- バージョン管理には `jj` を使い、git を使う場合は理由を明記する
-- 履歴の整理やPR本文では途中の経緯を省き、最終状態が分かる形にまとめる
-
-## 言語と対話方針
-
-- 基本は @~/.agents/skills/nihongo/ALWAYS.md に従う。
-
-## 意思決定の記録
-- 決定事項は文章に埋め込まず、`kimeta add` で1件ずつ1行で記録する
-- 決定者の言葉をそのまま引用し、引用元や URL がない場合は `--status proposed` にする
-- 仕様書や設計書を変更する前に `kimeta search <キーワード>` で過去の決定を確認する
-- Notion、PR、仕様書など人に読ませる文書には、決定の ID（`D-0001` など）を書かない
-- 決定を変えるときは新しく記録を作り、古い記録を `kimeta status <ID> --to withdrawn --by <新ID>` で取り下げる
+@~/.agents/base.md
+@~/.agents/skills/nihongo/SKILL.md

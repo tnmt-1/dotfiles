@@ -2,24 +2,12 @@
   "defaults": false,
   "prompts": [
     {
-      "models": ["*", "!*claude*"],
-      "file": "~/.agents/common.md"
-    },
-    {
-      "models": ["*", "!*claude*", "!*gemini*"],
-      "file": "~/.agents/writing.md"
+      "models": ["*"],
+      "file": "~/.agents/base.md"
     },
     {
       "models": ["*claude*"],
-      "file": "model-prompts/claude.md"
-    },
-    {
-      "models": ["*claude*"],
-      "file": "~/.agents/skills/nihongo/ALWAYS.md"
-    },
-    {
-      "models": ["*gemini*"],
-      "file": "model-prompts/gemini.md"
+      "file": "~/.agents/skills/nihongo/SKILL.md"
     }
   ]
 }
