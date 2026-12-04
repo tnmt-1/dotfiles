@@ -2,11 +2,11 @@
   "defaults": false,
   "prompts": [
     {
-      "models": ["*"],
+      "models": ["*", "!*claude*"],
       "file": "~/.agents/common.md"
     },
     {
-      "models": ["*", "!*gemini*"],
+      "models": ["*", "!*claude*", "!*gemini*"],
       "file": "~/.agents/writing.md"
     },
     {
