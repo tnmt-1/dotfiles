@@ -29,7 +29,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 const RUNS_FILE = "/tmp/test-failures-runs/runs.tsv";
-const SCRIPT = "~/projects/cdm/.omp/skills/cdm-mode/scripts/record_test_failures.sh";
+const SCRIPT = "~/projects/cdm/.agents/skills/cdm-build/scripts/record_test_failures.sh";
 // test_failures.sh の code_hash と同じコマンドにする
 const CODE_HASH = "git ls-files -z --cached --others --exclude-standard -- '*.py' | xargs -0 shasum 2>/dev/null | shasum | cut -d' ' -f1";
 const SKIP_FILE = "test-regression-guard-skip";
