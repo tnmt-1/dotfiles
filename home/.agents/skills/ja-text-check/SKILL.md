@@ -1,6 +1,6 @@
 ---
 name: ja-text-check
-description: 外に送る日本語の文面（Slack・Notion・GitHubへの投稿、メールやコメントの下書き）と、人に渡す報告を、送る前にnihongoスキルで整え、textlintとnoslopで検査して直す。チャットの返答はStopフックが検査するので使わない。定時実行の制御用の返答（NO_REPLY、HEARTBEAT_OK、ROUTINE_OKなど）とコードにも使わない。
+description: 外に送る日本語の文面（Slack・Notion・GitHubへの投稿、メールやコメントの下書き）と、人に渡す報告を、送る前にtextlintとnoslopで検査して直す。チャットの返答はStopフックが検査するので使わない。定時実行の制御用の返答（NO_REPLY、HEARTBEAT_OK、ROUTINE_OKなど）とコードにも使わない。
 ---
 
 # 日本語の文面の仕上げ
@@ -9,7 +9,7 @@ description: 外に送る日本語の文面（Slack・Notion・GitHubへの投�
 
 ## 手順
 
-1. `nihongo` スキルを読み込み、読み手と媒体に合わせて文面を書きます。要点を箇条書きにまとめる文面では `kosshi` スキルも使います。
+1. 読み手と媒体に合わせて文面を書きます。要点を箇条書きにまとめる文面では `kosshi` スキルを使います。
 2. 書いた文面を、スクラッチパッドなどの一時フォルダに `.md` で保存します。
 3. 次のコマンドで検査します。
 
