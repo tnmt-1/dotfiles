@@ -1,0 +1,151 @@
+{
+  "muxy-notify": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "'/Users/tnmt/Library/Application Support/Muxy/hooks/muxy-antigravity-hook.sh' PostToolUse # muxy-notification-hook",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": ""
+      }
+    ],
+    "PreInvocation": [
+      {
+        "command": "'/Users/tnmt/Library/Application Support/Muxy/hooks/muxy-antigravity-hook.sh' PreInvocation # muxy-notification-hook",
+        "timeout": 10,
+        "type": "command"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "'/Users/tnmt/Library/Application Support/Muxy/hooks/muxy-antigravity-hook.sh' PreToolUse # muxy-notification-hook",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": ""
+      }
+    ],
+    "Stop": [
+      {
+        "command": "'/Users/tnmt/Library/Application Support/Muxy/hooks/muxy-antigravity-hook.sh' Stop # muxy-notification-hook",
+        "timeout": 10,
+        "type": "command"
+      }
+    ]
+  },
+  "japanese-writing": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "/Users/tnmt/.local/share/mise/shims/bun /Users/tnmt/.agents/hooks/antigravity-writing-hook.ts session",
+        "timeout": 15
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_to_file|.*replace_file_content|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/tnmt/.local/share/mise/shims/bun /Users/tnmt/.agents/hooks/antigravity-writing-hook.ts posttool",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "/Users/tnmt/.local/share/mise/shims/bun /Users/tnmt/.agents/hooks/antigravity-writing-hook.ts preinvoke",
+        "timeout": 15
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "/Users/tnmt/.local/share/mise/shims/bun /Users/tnmt/.agents/hooks/antigravity-writing-hook.ts stop",
+        "timeout": 30
+      }
+    ]
+  },
+  "rtk": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "rtk hook antigravity"
+          }
+        ]
+      }
+    ]
+  },
+  "orca-status": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "/bin/sh -c 'ORCA_HOOK_AGENT_PID=\"${PPID:-}\"; export ORCA_HOOK_AGENT_PID; if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -r '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -x '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ]; then ORCA_ANTIGRAVITY_EVENT='\\''PreInvocation'\\'' /bin/sh '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\''; else printf '\\''%s\\n'\\'' '\\''{}'\\''; { exec 3<&0; { { command -p cat 2>/dev/null || cat; } <&3 || :; } >/dev/null 2>&1 & }; fi'",
+        "timeout": 10
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "/bin/sh -c 'ORCA_HOOK_AGENT_PID=\"${PPID:-}\"; export ORCA_HOOK_AGENT_PID; if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -r '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -x '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ]; then ORCA_ANTIGRAVITY_EVENT='\\''PostInvocation'\\'' /bin/sh '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\''; else printf '\\''%s\\n'\\'' '\\''{}'\\''; { exec 3<&0; { { command -p cat 2>/dev/null || cat; } <&3 || :; } >/dev/null 2>&1 & }; fi'",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "/bin/sh -c 'ORCA_HOOK_AGENT_PID=\"${PPID:-}\"; export ORCA_HOOK_AGENT_PID; if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -r '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -x '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ]; then ORCA_ANTIGRAVITY_EVENT='\\''Stop'\\'' /bin/sh '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\''; else printf '\\''%s\\n'\\'' '\\''{\"decision\":\"\"}'\\''; { exec 3<&0; { { command -p cat 2>/dev/null || cat; } <&3 || :; } >/dev/null 2>&1 & }; fi'",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'ORCA_HOOK_AGENT_PID=\"${PPID:-}\"; export ORCA_HOOK_AGENT_PID; if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -r '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -x '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ]; then ORCA_ANTIGRAVITY_EVENT='\\''PreToolUse'\\'' /bin/sh '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\''; else { exec 3<&0; { { command -p cat 2>/dev/null || cat; } <&3 || :; } >/dev/null 2>&1 & }; fi'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'ORCA_HOOK_AGENT_PID=\"${PPID:-}\"; export ORCA_HOOK_AGENT_PID; if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -r '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ] && [ -x '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\'' ]; then ORCA_ANTIGRAVITY_EVENT='\\''PostToolUse'\\'' /bin/sh '\\''/Users/tnmt/.orca/agent-hooks/antigravity-hook.sh'\\''; else printf '\\''%s\\n'\\'' '\\''{}'\\''; { exec 3<&0; { { command -p cat 2>/dev/null || cat; } <&3 || :; } >/dev/null 2>&1 & }; fi'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "base-rules": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|mcp_.*|call_mcp_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/tnmt/.local/share/mise/shims/bun /Users/tnmt/.agents/hooks/base-rules-hook.ts antigravity",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

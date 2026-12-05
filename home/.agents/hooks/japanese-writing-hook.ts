@@ -1,12 +1,16 @@
 #!/usr/bin/env bun
 /**
- * Claude Code用 日本語ライティングフック。oh-my-piの拡張 ~/.omp/agent/extensions/japanese-writing-hooks.ts と同じ処理をする。
+ * Claude Code用 日本語ライティングフック。
  *
  * 文体の方針はAGENTS.md(~/.claude/CLAUDE.md)に書き、このフックは次だけを受け持つ:
  *
  *   bun japanese-writing-hook.ts prompt    # UserPromptSubmit: 直訳造語の一覧とtextlintの方針をコンテキストに注入
  *   bun japanese-writing-hook.ts stop      # Stop: 最終回答をnoslopとtextlintで検査し、重い指摘を次のpromptで渡すためにためる
  *   bun japanese-writing-hook.ts posttool  # PostToolUse(Write|Edit): 書き込んだファイルの指摘をnoslopとtextlintから渡す
+ *   bun japanese-writing-hook.ts stats     # 方針の注入ありとなしで、回答の指摘件数を比べる
+ *
+ * 方針の注入（直訳造語の一覧とtextlintの方針）は、セッションIDで半分のセッションだけに行う。
+ * Stopは回答ごとの指摘件数をSTATS_PATHに記録し、statsで注入の効果を比べる。
  *
  * textlintの検査は、隣の textlint/ にある。textlintとプラグインは textlint/node_modules に入れる（cd textlint && bun install）。
  *
@@ -16,7 +20,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type ChangedLines, type LintIssue, lintChangedFile, lintProseText } from "./textlint/textlint";
 
 const NOSLOP_CONFIG_PATH = join(homedir(), ".config", "noslop", "config.toml");
@@ -26,6 +30,14 @@ const JAPANESE_TEXT = /[\u3040-\u30ff\u3400-\u9fff]/u;
 export const CONTROL_REPLY = /^(?:NO_REPLY|HEARTBEAT_OK|ROUTINE_OK(?:[ \t].*)?)$/u;
 const CLAUDE_PENDING_DIR = join(tmpdir(), "claude-writing-hook");
 const SEPARATOR = "\n\n";
+const STATS_PATH = join(homedir(), ".local", "state", "claude-writing-hook", "stats.jsonl");
+
+// 方針の注入の効果を比べるため、セッションIDから注入するかどうかを決める。同じセッションでは常に同じ結果になる
+export function prefaceEnabled(sessionId: string): boolean {
+	let sum = 0;
+	for (const char of sessionId) sum += char.codePointAt(0) ?? 0;
+	return sum % 2 === 0;
+}
 
 // \u6b21\u306e\u30bf\u30fc\u30f3\u3078\u6e21\u3059\u6307\u6458\u3092\u3001\u30bb\u30c3\u30b7\u30e7\u30f3\uff08\u4f1a\u8a71\uff09\u3054\u3068\u306e\u30d5\u30a1\u30a4\u30eb\u306b\u305f\u3081\u308b
 function pendingPath(dir: string, sessionId: string): string {
@@ -215,7 +227,7 @@ async function readLastAssistantText(transcriptPath: string): Promise<string> {
 	return "";
 }
 
-// textlintでよく指摘され、文で説明できるルールだけを事前に指示する。ompの拡張と同じ内容にする
+// textlintでよく指摘され、文で説明できるルールだけを事前に指示する
 const TEXTLINT_POLICY = `## 日本語の表記(textlintで検査する)
 
 日本語の文章は、書いたあとにtextlintで検査される。次の書き方は指摘されるので、最初から避ける。
@@ -225,7 +237,6 @@ const TEXTLINT_POLICY = `## 日本語の表記(textlintで検査する)
 - 二重否定(「〜しないわけではない」など)を使わない
 - ら抜き言葉(「見れる」「来れる」など)を使わない
 - 全角文字と半角文字の間にスペースを入れない(「test 環境」ではなく「test環境」)
-- 「思います」「かもしれない」などの弱い表現を使わず、言い切る
 - 1文を100字以内にする。長くなったら文を分ける
 - コロンは全角を使わず、半角のコロンと空白で書く(「例: 」)。見出しや、見出し代わりの行の末尾にはコロンを付けない
 `;
@@ -242,8 +253,10 @@ export function promptSubmitContext(raw: string, dir: string, ngWordsPolicy: str
 	} catch {
 		sessionId = undefined;
 	}
-	const pending = typeof sessionId === "string" && sessionId ? popPending(dir, sessionId) : undefined;
-	return [buildPromptContext(ngWordsPolicy), pending].filter(Boolean).join("\n");
+	const hasSession = typeof sessionId === "string" && sessionId !== "";
+	const pending = hasSession ? popPending(dir, sessionId as string) : undefined;
+	const preface = !hasSession || prefaceEnabled(sessionId as string) ? buildPromptContext(ngWordsPolicy) : undefined;
+	return [preface, pending].filter(Boolean).join("\n");
 }
 
 async function handlePromptSubmit(raw: string): Promise<void> {
@@ -260,7 +273,7 @@ async function handlePromptSubmit(raw: string): Promise<void> {
 
 // Stop: 最終回答を検査し、指摘をセッションごとにためる。書き直しは求めず、何も出力しない（D-0876）。
 // ためた指摘は次のUserPromptSubmitでpromptSubmitContextが渡す
-export async function handleStop(raw: string, dir: string = CLAUDE_PENDING_DIR): Promise<void> {
+export async function handleStop(raw: string, dir: string = CLAUDE_PENDING_DIR, statsPath: string = STATS_PATH): Promise<void> {
 	let input: HookInput;
 	try {
 		input = JSON.parse(raw) as HookInput;
@@ -279,11 +292,48 @@ export async function handleStop(raw: string, dir: string = CLAUDE_PENDING_DIR):
 				: "";
 	if (!JAPANESE_TEXT.test(text) || CONTROL_REPLY.test(text.trim())) return;
 
-	const issues = [...findNoslopIssues(text, input.cwd), ...formatTextlintIssues(await lintProseText(text))];
+	const noslopIssues = findNoslopIssues(text, input.cwd);
+	const textlintIssues = await lintProseText(text);
+	recordStats(statsPath, {
+		ts: new Date().toISOString(),
+		session: input.session_id,
+		preface: prefaceEnabled(input.session_id),
+		chars: text.length,
+		noslop: noslopIssues.length,
+		textlint: textlintIssues.length,
+	});
+	const issues = [...noslopIssues, ...formatTextlintIssues(textlintIssues)];
 	if (hasUnclosedFence(text)) issues.unshift("コードフェンスが閉じていない");
 	if (issues.length === 0) return;
 
 	pushPending(dir, input.session_id, buildCarryOverContext(issues));
+}
+
+export interface StatsRecord {
+	ts: string;
+	session: string;
+	preface: boolean;
+	chars: number;
+	noslop: number;
+	textlint: number;
+}
+
+function recordStats(path: string, record: StatsRecord): void {
+	mkdirSync(dirname(path), { recursive: true });
+	appendFileSync(path, `${JSON.stringify(record)}\n`);
+}
+
+// 注入ありとなしで、回答数・セッション数・1000字あたりの指摘件数を並べる
+export function summarizeStats(records: StatsRecord[]): string {
+	const rows = [true, false].map((preface) => {
+		const group = records.filter((record) => record.preface === preface);
+		const chars = group.reduce((total, record) => total + record.chars, 0);
+		const per1000 = (key: "noslop" | "textlint") =>
+			chars === 0 ? "-" : ((group.reduce((total, record) => total + record[key], 0) / chars) * 1000).toFixed(2);
+		const sessions = new Set(group.map((record) => record.session)).size;
+		return `${preface ? "注入あり" : "注入なし"}\t${group.length}\t${sessions}\t${per1000("noslop")}\t${per1000("textlint")}`;
+	});
+	return ["群\t回答数\tセッション数\tnoslop/1000字\ttextlint/1000字", ...rows].join("\n");
 }
 
 interface PostToolInput {
@@ -376,8 +426,11 @@ if (import.meta.main) {
 		await handleStop(await Bun.stdin.text());
 	} else if (mode === "posttool") {
 		await handlePostTool(await Bun.stdin.text());
+	} else if (mode === "stats") {
+		const lines = existsSync(STATS_PATH) ? readFileSync(STATS_PATH, "utf8").split("\n").filter(Boolean) : [];
+		console.log(summarizeStats(lines.map((line) => JSON.parse(line) as StatsRecord)));
 	} else {
-		console.error(`unknown mode: ${mode ?? "(none)"} — use "prompt", "stop", or "posttool"`);
+		console.error(`unknown mode: ${mode ?? "(none)"} — use "prompt", "stop", "posttool", or "stats"`);
 		process.exit(1);
 	}
 }

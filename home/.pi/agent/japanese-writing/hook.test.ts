@@ -256,7 +256,7 @@ describe("返答のtextlint検査", () => {
 		const pending = piPromptContext({ session_id: "t1" }, dir, undefined).pending ?? "";
 		expect(pending).toContain("## 前の回答で見つかった日本語の指摘");
 		expect(pending).toContain("textlint jtf-style/3.1.1.全角文字と半角文字の間（2件");
-		expect(pending).toContain("textlint ja-technical-writing/ja-no-weak-phrase（1件");
+		expect(pending).not.toContain("ja-no-weak-phrase");
 		expect(pending).toContain("textlint ja-technical-writing/sentence-length（1件");
 		expect(pending.match(/全角文字と半角文字の間にスペースを入れません/gu)).toHaveLength(1);
 	});
@@ -288,15 +288,15 @@ describe("返答のtextlint検査", () => {
 		await ext.finishRun(REPLY_WITH_TEXTLINT_ISSUES);
 		const { message } = await ext.beforeAgentStart();
 		expect(message?.display).toBe(false);
-		expect(message?.content).toContain("ja-no-weak-phrase");
+		expect(message?.content).toContain("sentence-length");
 	});
 });
 
 describe("textlintの方針", () => {
-	test("全角と半角の間のスペース、弱い表現、1文の長さを方針に入れる", () => {
+	test("全角と半角の間のスペースと1文の長さを方針に入れ、弱い表現は入れない", () => {
 		const context = buildPromptContext(undefined);
 		expect(context).toContain("全角文字と半角文字の間にスペースを入れない");
-		expect(context).toContain("「思います」");
+		expect(context).not.toContain("弱い表現");
 		expect(context).toContain("1文を100字以内にする");
 		expect(context).toContain("見出し代わりの行の末尾にはコロンを付けない");
 	});

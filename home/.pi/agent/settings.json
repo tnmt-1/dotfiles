@@ -28,7 +28,8 @@
     "-extensions/session-record.ts",
     "+builtin:mcp",
     "+extensions/japanese-writing-hooks.ts",
-    "+extensions/test-regression-guard.ts"
+    "+extensions/test-regression-guard.ts",
+    "+extensions/base-rules.ts"
   ],
   "permissions": {
     "*": "allow",

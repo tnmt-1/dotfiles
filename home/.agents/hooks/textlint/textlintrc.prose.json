@@ -9,6 +9,7 @@
 		"preset-ja-technical-writing": {
 			"max-kanji-continuous-len": false,
 			"arabic-kanji-numbers": false,
+			"ja-no-weak-phrase": false,
 			"no-mix-dearu-desumasu": {
 				"preferInHeader": "",
 				"preferInBody": "",

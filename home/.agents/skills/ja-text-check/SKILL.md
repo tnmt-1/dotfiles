@@ -1,11 +1,11 @@
 ---
 name: ja-text-check
-description: 人に読ませる日本語の文面（チャットの返答、報告、Slack・Notion・GitHub への投稿、メールやコメントの下書き）を出す前に、nihongo スキルで整え、textlint と noslop で検査して直す。日本語の文面を出力するときは毎回使う。定時実行の制御用の返答（NO_REPLY、HEARTBEAT_OK、ROUTINE_OK など）とコードには使わない。
+description: 外に送る日本語の文面（Slack・Notion・GitHubへの投稿、メールやコメントの下書き）と、人に渡す報告を、送る前にnihongoスキルで整え、textlintとnoslopで検査して直す。チャットの返答はStopフックが検査するので使わない。定時実行の制御用の返答（NO_REPLY、HEARTBEAT_OK、ROUTINE_OKなど）とコードにも使わない。
 ---
 
 # 日本語の文面の仕上げ
 
-チャットの返答はフックで検査されません。人に読ませる日本語の文面は、出す前にこの手順で仕上げます。
+チャットの返答はStopフックが検査し、指摘を次の発言で渡します。送った後では直せない文面は、送る前にこの手順で仕上げます。
 
 ## 手順
 
