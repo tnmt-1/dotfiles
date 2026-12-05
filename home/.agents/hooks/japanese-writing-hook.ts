@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Claude Code用 日本語ライティングフック。
+ * Claude Code用 日本語ライティングフック。piの ~/.pi/agent/japanese-writing/hook.ts とAntigravityの antigravity-writing-hook.ts も、ここの関数を読み込んで使う。
  *
  * 文体の方針はAGENTS.md(~/.claude/CLAUDE.md)に書き、このフックは次だけを受け持つ:
  *
@@ -30,7 +30,8 @@ const JAPANESE_TEXT = /[\u3040-\u30ff\u3400-\u9fff]/u;
 export const CONTROL_REPLY = /^(?:NO_REPLY|HEARTBEAT_OK|ROUTINE_OK(?:[ \t].*)?)$/u;
 const CLAUDE_PENDING_DIR = join(tmpdir(), "claude-writing-hook");
 const SEPARATOR = "\n\n";
-const STATS_PATH = join(homedir(), ".local", "state", "claude-writing-hook", "stats.jsonl");
+// テストでは JAPANESE_WRITING_STATS_PATH で保存先を変える
+const STATS_PATH = process.env.JAPANESE_WRITING_STATS_PATH ?? join(homedir(), ".local", "state", "claude-writing-hook", "stats.jsonl");
 
 // 方針の注入の効果を比べるため、セッションIDから注入するかどうかを決める。同じセッションでは常に同じ結果になる
 export function prefaceEnabled(sessionId: string): boolean {
@@ -104,8 +105,9 @@ export function hasUnclosedFence(text: string): boolean {
 	return fenceChar !== undefined;
 }
 
-function runNoslop(args: string[], cwd: string | undefined, input: string): string | undefined {
-	const result = Bun.spawnSync(["noslop", ...args], { cwd, stdin: Buffer.from(input), timeout: 10_000 });
+export function runNoslop(args: string[], cwd: string | undefined, input?: string): string | undefined {
+	const stdin = input === undefined ? "ignore" : Buffer.from(input);
+	const result = Bun.spawnSync(["noslop", ...args], { cwd, stdin, timeout: 10_000 });
 	if (!result.success) return undefined;
 	return result.stdout.toString();
 }

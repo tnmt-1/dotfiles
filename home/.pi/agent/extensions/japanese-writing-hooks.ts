@@ -13,7 +13,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  *   - 最終回答をnoslopとtextlintで検査し、指摘をためて次の発言でモデルにだけ渡す。書き直しは求めない
  *   - write/editで書き込んだファイルのnoslopの指摘と、書き換えた行のtextlintの指摘をツール結果に添える
  *
- * 検査の処理は、Claude Code用のフックから複製した ../japanese-writing/hook.ts が受け持つ。
+ * 検査の処理は ../japanese-writing/hook.ts が受け持つ。hook.tsはClaude Code用のフックの関数を読み込み、piの入出力に読み替える。
  * textlintの処理はBunの機能を使い、piはNode上で拡張を動かすため、hook.ts をBunの別プロセスで呼ぶ。
  */
 

@@ -1,18 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import japaneseWritingHooks from "../extensions/japanese-writing-hooks";
-import {
-	addedLinesFromPatch,
-	buildPromptContext,
-	formatTextlintIssues,
-	handleStop,
-	PI_PENDING_DIR,
-	piPromptContext,
-	pushPending,
-	textlintReport,
-} from "./hook";
+import { prefaceEnabled, pushPending } from "../../../.agents/hooks/japanese-writing-hook";
+import { addedLinesFromPatch, handleStop, PI_PENDING_DIR, piPromptContext } from "./hook";
 
 // ja-no-redundant-expressionが「する事ができる」を冗長な表現として指摘する
 const REDUNDANT = "設定を確認する事ができる。";
@@ -28,6 +20,17 @@ function makeDir(): string {
 afterAll(() => {
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
+
+// 拡張が別プロセスで呼ぶhook.tsも、本番の統計ファイルに書かないようにする
+process.env.JAPANESE_WRITING_STATS_PATH = join(makeDir(), "stats.jsonl");
+const statsPath = () => join(makeDir(), "stats.jsonl");
+
+// 方針を注入する側のセッションID
+function prefaceSessionId(): string {
+	let id = `test-${crypto.randomUUID()}`;
+	while (!prefaceEnabled(id)) id = `test-${crypto.randomUUID()}`;
+	return id;
+}
 
 describe("addedLinesFromPatch", () => {
 	test("追加した行を新しいファイルの行番号で返す", () => {
@@ -73,6 +76,13 @@ describe("piPromptContext", () => {
 		});
 		expect(piPromptContext({ session_id: "s2" }, dir, undefined).pending).toBe("前の指摘");
 	});
+
+	test("方針を注入しない側のセッションでは、方針を空にして、ためた指摘だけを渡す", () => {
+		const dir = makeDir();
+		pushPending(dir, "t1", "前の指摘");
+		expect(prefaceEnabled("t1")).toBe(false);
+		expect(piPromptContext({ session_id: "t1" }, dir, "直訳造語の方針")).toEqual({ policy: "", pending: "前の指摘" });
+	});
 });
 
 type Handler = (event: any, ctx: any) => unknown;
@@ -90,7 +100,7 @@ function loadExtension() {
 		sendMessage: mock(() => {}),
 	};
 	japaneseWritingHooks(pi as any);
-	const sessionId = `test-${crypto.randomUUID()}`;
+	const sessionId = prefaceSessionId();
 	const cwd = makeDir();
 	const ctx = { cwd, sessionManager: { getSessionId: () => sessionId }, ui: { notify }, signal: undefined };
 	const emit = async (name: string, event: any) => {
@@ -180,28 +190,6 @@ test("ためる場所はClaude Code用と分ける", () => {
 	expect(PI_PENDING_DIR).toBe(join(tmpdir(), "pi-writing-hook"));
 });
 
-describe("textlintReport", () => {
-	test("書き換えた行の指摘だけを、ファイルと行番号つきで返す", async () => {
-		const dir = makeDir();
-		const path = join(dir, "a.md");
-		writeFileSync(path, "# 見出し\n\n設定を確認する事ができる。\n\n手順を確認する事ができる。\n");
-
-		const report = await textlintReport(new Map([[path, new Set([5])]]), dir);
-
-		expect(report).toStartWith("textlintの指摘（今回書き換えた行）:\n");
-		expect(report).toContain(`- ${path}:5 ja-technical-writing/ja-no-redundant-expression:`);
-		expect(report).not.toContain(`${path}:3 `);
-	});
-});
-
-describe("buildPromptContext", () => {
-	test("直訳造語の一覧のあとに、textlintの方針を加える", () => {
-		const context = buildPromptContext("## 直訳造語\n");
-		expect(context).toStartWith("## 直訳造語\n\n## 日本語の表記(textlintで検査する)");
-		expect(buildPromptContext(undefined)).toStartWith("## 日本語の表記(textlintで検査する)");
-	});
-});
-
 describe("handleStop と piPromptContext", () => {
 	const stopInput = (sessionId: string, text: string) =>
 		JSON.stringify({ session_id: sessionId, last_assistant_message: text });
@@ -209,7 +197,7 @@ describe("handleStop と piPromptContext", () => {
 	test("Stopは書き直しを求めず何も出力しない。指摘はセッションごとにため、次の発言で1回だけ渡す", async () => {
 		const dir = makeDir();
 		expect(
-			await handleStop(stopInput("s1", "設定を確認することができます。生値を使って処理します。"), dir),
+			await handleStop(stopInput("s1", "設定を確認することができます。生値を使って処理します。"), dir, statsPath()),
 		).toBeUndefined();
 
 		expect(piPromptContext({ session_id: "s2" }, dir, undefined).pending).toBeUndefined();
@@ -223,25 +211,10 @@ describe("handleStop と piPromptContext", () => {
 	test("指摘がない回答、日本語のない回答、制御応答では何もためない", async () => {
 		const dir = makeDir();
 		for (const text of ["作業を完了しました。変更したファイルはありません。", "Done.", "ROUTINE_OK 朝の点検"]) {
-			await handleStop(stopInput("s1", text), dir);
+			await handleStop(stopInput("s1", text), dir, statsPath());
 		}
 		expect(piPromptContext({ session_id: "s1" }, dir, undefined).pending).toBeUndefined();
 	});
-});
-
-test("Claude Code用のフックとtextlintのファイルを読み込まない", () => {
-	const sources = [
-		join(import.meta.dir, "hook.ts"),
-		join(import.meta.dir, "../extensions/japanese-writing-hooks.ts"),
-		...readdirSync(join(import.meta.dir, "textlint"))
-			.filter((name) => name.endsWith(".ts"))
-			.map((name) => join(import.meta.dir, "textlint", name)),
-	];
-	for (const source of sources) {
-		const text = readFileSync(source, "utf8");
-		expect(text).not.toMatch(/from\s+["'][^"']*(?:japanese-writing-hook|\.agents\/hooks)/u);
-		expect(text).not.toMatch(/["']\.agents["'],\s*["']hooks["']/u);
-	}
 });
 
 // 全角と半角の間のスペース、「思います」、100字を超える1文を含む返答
@@ -251,7 +224,7 @@ const REPLY_WITH_TEXTLINT_ISSUES = `確認の結果を報告します。\n\n設�
 describe("返答のtextlint検査", () => {
 	test("Stopは返答をtextlintでも検査し、指摘をルールごとにまとめて次の発言で渡す", async () => {
 		const dir = makeDir();
-		await handleStop(JSON.stringify({ session_id: "t1", last_assistant_message: REPLY_WITH_TEXTLINT_ISSUES }), dir);
+		await handleStop(JSON.stringify({ session_id: "t1", last_assistant_message: REPLY_WITH_TEXTLINT_ISSUES }), dir, statsPath());
 
 		const pending = piPromptContext({ session_id: "t1" }, dir, undefined).pending ?? "";
 		expect(pending).toContain("## 前の回答で見つかった日本語の指摘");
@@ -261,43 +234,11 @@ describe("返答のtextlint検査", () => {
 		expect(pending.match(/全角文字と半角文字の間にスペースを入れません/gu)).toHaveLength(1);
 	});
 
-	test("同じルールの指摘は1行にまとめ、行番号とメッセージは重複を除いて上限までに要約する", () => {
-		const issues = [
-			...Array.from({ length: 7 }, (_, index) => ({ line: index + 1, ruleId: "r/a", message: `違う指摘${index + 1}` })),
-			{ line: 2, ruleId: "r/b", message: "同じ指摘" },
-			{ line: 2, ruleId: "r/b", message: "同じ指摘" },
-		];
-		expect(formatTextlintIssues(issues)).toEqual([
-			"textlint r/a（7件、行 1, 2, 3, 4, 5 ほか）: 違う指摘1 / 違う指摘2 / 違う指摘3 ほか4種類",
-			"textlint r/b（2件、行 2）: 同じ指摘",
-		]);
-	});
-
-	test("ルールが多いときは件数の多い順に上限まで載せ、残りは件数だけを書く", () => {
-		const issues = Array.from({ length: 12 }, (_, index) =>
-			Array.from({ length: index + 1 }, () => ({ line: 1, ruleId: `r/${index + 1}`, message: "指摘" })),
-		).flat();
-		const lines = formatTextlintIssues(issues);
-		expect(lines).toHaveLength(9);
-		expect(lines[0]).toStartWith("textlint r/12（12件");
-		expect(lines.at(-1)).toBe("textlint ほか4ルール（10件）。");
-	});
-
 	test("拡張は最終回答の確定後にstopを呼び、textlintの指摘を次の発言で渡す", async () => {
 		const ext = loadExtension();
 		await ext.finishRun(REPLY_WITH_TEXTLINT_ISSUES);
 		const { message } = await ext.beforeAgentStart();
 		expect(message?.display).toBe(false);
 		expect(message?.content).toContain("sentence-length");
-	});
-});
-
-describe("textlintの方針", () => {
-	test("全角と半角の間のスペースと1文の長さを方針に入れ、弱い表現は入れない", () => {
-		const context = buildPromptContext(undefined);
-		expect(context).toContain("全角文字と半角文字の間にスペースを入れない");
-		expect(context).not.toContain("弱い表現");
-		expect(context).toContain("1文を100字以内にする");
-		expect(context).toContain("見出し代わりの行の末尾にはコロンを付けない");
 	});
 });
