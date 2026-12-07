@@ -10,7 +10,7 @@ description: どの案件でも守る、ユーザーとの作業の決まり。�
 ## ワーカーのモデル
 
 - 定型の作業とボットのホームの作業はClaude Haiku（effort medium）、コードと判断の要る作業はClaude Opus（effort high）にする
-- Claude系モデルのワーカー（Haiku・Opus）は、実験中の方針として`--agent pi`で起動する。プロバイダーは`claude-native`とし、モデルは`claude-native/claude-haiku-5-5`・`claude-native/claude-opus-5-5`を指定する
+- Claude系モデルのワーカー（Haiku・Opus）は、`--agent claude`（Claude Code）で起動する。モデルは`claude-haiku-5-5`・`claude-opus-5-5`を指定する。pi経由（`claude-native`）の実験は2026-12-09に終えた
 
 ## PR本文の基準
 
