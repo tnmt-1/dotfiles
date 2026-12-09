@@ -1,7 +1,7 @@
 {
-  "lastChangelogVersion": "1.7.0",
+  "lastChangelogVersion": "1.9.1",
   "theme": "light/dark",
-  "defaultProvider": "claude-native",
+  "defaultProvider": "claude-cli",
   "defaultModel": "claude-opus-5-5",
   "defaultThinkingLevel": "high",
   "packages": [
@@ -10,14 +10,14 @@
     "npm:pi-rtk-optimizer",
     "npm:@benvargas/pi-ancestor-discovery",
     "npm:proper-model-prompts",
-    "npm:pi-claude-native",
     "npm:billion-context",
     "npm:@crazygit/pi-codex-image-gen",
     "git:github.com/michael-denyer/pstack-claude",
     "npm:@ryan_nookpi/pi-extension-headroom",
     "npm:@tigorhutasuhut/pi-rules",
     "npm:@jordyvanvorselen/pi-claude-hooks",
-    "npm:cc-safety-net"
+    "npm:cc-safety-net",
+    "npm:@pi-plugins/claude-cli"
   ],
   "collapseChangelog": true,
   "treeFilterMode": "default",
@@ -79,15 +79,13 @@
     "github-copilot/gemini-3.8-flash",
     "github-copilot/gpt-6-luna",
     "github-copilot/gpt-6.1-sol",
-    "claude-native/claude-opus-5-5",
-    "claude-native/claude-fable-5-1",
-    "claude-native/claude-sonnet-5-5"
+    "claude-cli/claude-fable-5-2",
+    "claude-cli/claude-opus-5-5",
+    "claude-cli/claude-sonnet-5-5"
   ],
   "modelThinkingLevels": {
     "github-copilot/gpt-6-luna": "high",
-    "github-copilot/gemini-3.8-flash": "high",
-    "claude-native/claude-haiku-5-5": "medium",
-    "claude-native/claude-opus-5-5": "medium"
+    "github-copilot/gemini-3.8-flash": "high"
   },
   "terminal": {
     "clearOnShrink": false,
@@ -99,7 +97,7 @@
   ],
   "observational-memory": {
     "model": {
-      "provider": "claude-native",
+      "provider": "anthropic",
       "id": "claude-haiku-5-5",
       "thinking": "low"
     }
@@ -123,7 +121,8 @@
     "{\"source\":\"git:github.com/nicobailon/pi-subagents\",\"scope\":\"user\"}": "0.89.2",
     "{\"source\":\"npm:pi-rtk-optimizer\",\"scope\":\"user\"}": "0.9.0",
     "{\"source\":\"npm:pi-permission-system\",\"scope\":\"user\"}": "0.8.0",
-    "{\"source\":\"npm:proper-model-prompts\",\"scope\":\"user\"}": "0.2.2",
-    "{\"source\":\"npm:pi-claude-native\",\"scope\":\"user\"}": "0.9.4"
+    "{\"source\":\"npm:proper-model-prompts\",\"scope\":\"user\"}": "0.2.3",
+    "{\"source\":\"npm:pi-claude-native\",\"scope\":\"user\"}": "0.9.5",
+    "{\"source\":\"npm:pi-claude-relay\",\"scope\":\"user\"}": "0.9.0"
   }
 }
