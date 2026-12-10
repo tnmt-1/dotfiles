@@ -55,6 +55,10 @@ if [[ -n "${MUXY_SESSION_ID-}" ]]; then
   export PI_NO_TITLE=1
 fi
 
+# ---------- pi prompt cache ----------
+# piのプロンプトキャッシュの保持時間を1時間にする（既定は5分）
+export PI_CACHE_RETENTION=long
+
 # ---------- Local overrides ----------
 # Load local overrides if the file exists
 if [[ -f "$ZDOTDIR/.zshenv.local" ]]; then
