@@ -10,7 +10,7 @@ description: どの案件でも守る、ユーザーとの作業の決まり。�
 ## ワーカーのモデル
 
 - 定型の作業とボットのホームの作業はClaude Haiku（effort medium）、コードと判断の要る作業はClaude Opus（effort high）にする
-- Claude系モデルのワーカー（Haiku・Opus）は、`--agent claude`（Claude Code）で起動する。モデルは`claude-haiku-5-5`・`claude-opus-5-5`を指定する。pi経由（`claude-native`）の実験は2026-12-09に終えた
+- Claude系モデルのワーカー（Haiku・Opus）は、`--agent pi`（pi経由）で起動する。モデルは`claude-haiku-5-5`・`claude-opus-5-5`を指定する。tnmtが気分で切り替えるので、Claude Code（`--agent claude`）に戻すと言われたら戻す（2026-12-10、D-1185）
 
 ## PR本文の基準
 
@@ -33,3 +33,4 @@ description: どの案件でも守る、ユーザーとの作業の決まり。�
 ## 振る舞いの検討
 
 - 振る舞いの検討を頼まれたときは、実装案まで広げない
+
