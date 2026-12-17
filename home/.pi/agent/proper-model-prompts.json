@@ -7,7 +7,7 @@
     },
     {
       "models": ["*claude*"],
-      "file": "~/.agents/skills/nihongo/SKILL.md"
+      "file": "~/.agents/skills/nihongo/ALWAYS.md"
     }
   ]
 }
