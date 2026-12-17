@@ -47,9 +47,11 @@ lists = true
 extensions = [
 #   "rs",                                    # Rust
 #   "js", "mjs", "cjs", "jsx",               # JavaScript
-#   "ts", "mts", "cts",                      # TypeScript
-#   "tsx",                                   # TSX
-#   "py", "pyi",                             # Python
+  "ts",                                    # TypeScript
+#   "mts", "cts",                            # TypeScript
+  "tsx",                                   # TSX
+  "py",                                    # Python
+#   "pyi",                                   # Python
 #   "go",                                    # Go
 #   "java",                                  # Java
 #   "c", "h",                                # C
@@ -83,10 +85,10 @@ extensions = [
 # raw value の直訳
 [[custom]]
 id = "JA01"
-name = "生値"
-pattern = "(?:^|[^\\p{Han}「])生値"
+name = "生値・生の値"
+pattern = "(?:^|[^\\p{Han}「])(?:生値|生の(?:値|文字列|データ))"
 regex = true
-message = "直訳造語「生値」を使っている"
+message = "直訳造語「生値」「生の値」を使っている"
 hint = "ハッシュ化前、暗号化前、エンコード前、入力されたままの値など、何をする前の値かを書く"
 severity = "warning"
 
@@ -410,10 +412,10 @@ severity = "warning"
 # entry point の直訳に近い「入口」。「入口のスキル」「入口の枚」のように、建物や画面の入口でない所に使う
 [[custom]]
 id = "JA34"
-name = "入口"
-pattern = "(?:^|[^\\p{Han}「])入口"
+name = "入口・入り口"
+pattern = "(?:^|[^\\p{Han}「])入り?口"
 regex = true
-message = "直訳に近い語「入口」を使っている"
+message = "直訳に近い語「入口」「入り口」を使っている"
 hint = "何を指すかを書く（例: 入口のスキル→最初に呼ぶスキル、依頼を振り分けるスキル）"
 severity = "warning"
 
@@ -425,6 +427,67 @@ pattern = "(?:^|[^\\p{Han}「])出どころ"
 regex = true
 message = "AIっぽい語「出どころ」を使っている"
 hint = "参考、出典、根拠など、何を指すかを書く（例: ## 出どころ→## 参考、数字の出どころ→数字の根拠、複数の出どころ→複数の資料）"
+severity = "warning"
+
+# 以下JA36〜JA42は、2026-12-10〜12-17のセッションとコミットから選んだ（D-1236）
+# tool の直訳。tnmtの訂正「「道具」ってワード使うか？」（2026-12-16）
+[[custom]]
+id = "JA36"
+name = "道具"
+pattern = "(?:^|[^\\p{Han}「])道具"
+regex = true
+message = "直訳造語「道具」を使っている"
+hint = "ツール（例: MCPのツール、サブエージェントのツール）"
+severity = "warning"
+
+# flatten の直訳
+[[custom]]
+id = "JA37"
+name = "平らにする"
+pattern = "(?:^|[^「])平らに"
+regex = true
+message = "直訳造語「平らにする」を使っている"
+hint = "何を何にするかを書く（例: 入れ子をなくして1つのリストにまとめる）"
+severity = "warning"
+
+# version の直訳。「日本語版」「ベータ版」「第2版」のような熟語は外す
+[[custom]]
+id = "JA38"
+name = "版"
+pattern = "(?:^|[^\\p{Han}\\p{Katakana}A-Za-z0-9「第])版(?:$|[^\\p{Han}」])"
+regex = true
+message = "直訳造語「版」を使っている"
+hint = "バージョン。文書なら前の案、以前の内容"
+severity = "warning"
+
+# copy の直訳。動詞の「写して」「写した」は外す
+[[custom]]
+id = "JA39"
+name = "写し"
+pattern = "(?:^|[^\\p{Han}「])写し(?:$|[^てた])"
+regex = true
+message = "直訳造語「写し」を使っている"
+hint = "コピー、複製（例: 〜の写しのとおり→〜のとおり）"
+severity = "warning"
+
+# fake の直訳
+[[custom]]
+id = "JA40"
+name = "偽物・偽の"
+pattern = "(?:^|[^\\p{Han}「])偽(?:物|の)"
+regex = true
+message = "直訳造語「偽物」「偽の」を使っている"
+hint = "テスト用の仮実装、フェイク、スタブ、モック"
+severity = "warning"
+
+# 「人が集計」。tnmtの訂正「人力でデータを集めるように見える」（2026-12-15）
+[[custom]]
+id = "JA41"
+name = "人が集計"
+pattern = "(?:^|[^「])人が(?:集計|分析)"
+regex = true
+message = "誤解を招く語「人が集計」を使っている"
+hint = "誰が何で行うかを書く（例: BigQueryで分析して判定のルールを決める）"
 severity = "warning"
 
 # テストの文脈の「確かめる」。テストは確かめる行為なので、重ねると余計になる。
