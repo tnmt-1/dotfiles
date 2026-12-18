@@ -24,12 +24,12 @@
   "steeringMode": "one-at-a-time",
   "extensions": [
     "-extensions/muxy-notify.ts",
-    "-extensions/meta-cognitive-hooks.ts",
     "-extensions/session-record.ts",
     "+builtin:mcp",
     "+extensions/japanese-writing-hooks.ts",
     "+extensions/test-regression-guard.ts",
-    "+extensions/base-rules.ts"
+    "+extensions/base-rules.ts",
+    "+extensions/meta-cognitive-hooks.ts"
   ],
   "permissions": {
     "*": "allow",
@@ -113,7 +113,7 @@
   "extensionChangelogVersions": {
     "{\"source\":\"git:github.com/nicobailon/visual-explainer\",\"scope\":\"user\"}": "0.15.0",
     "{\"source\":\"git:github.com/itisbryan/pi-add-dir\",\"scope\":\"user\"}": "1.3.1",
-    "{\"source\":\"git:github.com/nicobailon/pi-web-access\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"git:github.com/nicobailon/pi-web-access\",\"scope\":\"user\"}": "0.49.0",
     "{\"source\":\"git:github.com/tnmt-1/pi-permission-system\",\"scope\":\"user\"}": "0.8.0",
     "{\"source\":\"git:github.com/chandra447/pi-hermes-memory\",\"scope\":\"user\"}": "0.11.0",
     "{\"source\":\"git:github.com/edlsh/pi-ask-user\",\"scope\":\"user\"}": "0.17.2",
@@ -121,7 +121,7 @@
     "{\"source\":\"git:github.com/nicobailon/pi-subagents\",\"scope\":\"user\"}": "0.89.2",
     "{\"source\":\"npm:pi-rtk-optimizer\",\"scope\":\"user\"}": "0.9.0",
     "{\"source\":\"npm:pi-permission-system\",\"scope\":\"user\"}": "0.8.0",
-    "{\"source\":\"npm:proper-model-prompts\",\"scope\":\"user\"}": "0.2.3",
+    "{\"source\":\"npm:proper-model-prompts\",\"scope\":\"user\"}": "0.2.4",
     "{\"source\":\"npm:pi-claude-native\",\"scope\":\"user\"}": "0.9.5",
     "{\"source\":\"npm:pi-claude-relay\",\"scope\":\"user\"}": "0.9.0",
     "{\"source\":\"npm:@pi-plugins/claude-cli\",\"scope\":\"user\"}": "0.4.5"
