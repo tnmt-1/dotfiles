@@ -22,7 +22,7 @@
  *   /metacog off    → 自動注入を一時停止
  *   /metacog on     → 自動注入を再開
  *
- * 可視化: 注入したメッセージは 🧠 の1行で表示し、展開すると全文を確認できる。
+ * 可視化: 注入したメッセージは 🦉 の1行で表示し、展開すると全文を確認できる。
  */
 
 import { type ExtensionAPI, estimateTokens } from "@earendil-works/pi-coding-agent";
@@ -102,7 +102,7 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 
 	pi.registerMessageRenderer<MetacogDetails>(CUSTOM_TYPE, (message, { expanded, outputPad }, theme) => {
 		const d = message.details;
-		let text = `${theme.fg("accent", "🧠 metacog")}${d ? ` #${d.count}` : ""}`;
+		let text = `${theme.fg("accent", "🦉 metacog")}${d ? ` #${d.count}` : ""}`;
 		if (expanded && typeof message.content === "string") {
 			text += `\n${theme.fg("dim", message.content)}`;
 		}
@@ -153,7 +153,7 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 
 			if (arg === "" || arg === "now") {
 				forceNext = true;
-				ctx.ui.notify("🧠 Meta-cognitive prompt will be injected at the next check", "success");
+				ctx.ui.notify("🦉 Meta-cognitive prompt will be injected at the next check", "success");
 				return;
 			}
 
