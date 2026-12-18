@@ -365,6 +365,11 @@ run = 'move-node-to-workspace 3'
 if.app-id = 'com.vscodium'
 run = 'move-node-to-workspace 3'
 
+# RSCode → workspace 3
+[[on-window-detected]]
+if.app-id = 'com.rokartur.rscode'
+run = 'move-node-to-workspace 3'
+
 # Bruno → workspace B
 [[on-window-detected]]
 if.app-id = 'com.usebruno.app'
