@@ -23,7 +23,8 @@
  *   /metacog off    → 自動注入を一時停止
  *   /metacog on     → 自動注入を再開
  *
- * 表示: 注入したメッセージは画面に出さない（`display: false`）。モデルへは送る。
+ * 表示: 注入したメッセージ自体は画面に出さない（`display: false`）。Orcaのチャットは拡張の表示処理を使わず本文をそのまま出すため。
+ * 代わりに、モデルへ送らない記録（`pi.appendEntry`）を別に残し、piのターミナルの画面にだけ 🦉 の1行を出す。
  */
 
 import { readFileSync } from "node:fs";
@@ -35,6 +36,7 @@ import { Text } from "@earendil-works/pi-tui";
 const METACOG_PROMPT = readFileSync(join(homedir(), ".agents/hooks/metacog-prompt.md"), "utf8").trimEnd();
 
 const CUSTOM_TYPE = "metacog";
+const MARKER_TYPE = "metacog-marker";
 
 /**
  * 前回の注入より後のメッセージが、この量を超えたら入れ直す。
@@ -76,26 +78,27 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 		return since === null || since >= REINJECT_AFTER_TOKENS;
 	}
 
-	function nextMessage(messages: readonly ContextMessage[]) {
+	function nextInjection(messages: readonly ContextMessage[]) {
 		forceNext = false;
 		const details: MetacogDetails = { count: countInjections(messages) + 1 };
-		return { customType: CUSTOM_TYPE, content: METACOG_PROMPT, display: false, details };
+		return {
+			message: { customType: CUSTOM_TYPE, content: METACOG_PROMPT, display: false, details },
+			marker: { customType: MARKER_TYPE, data: details },
+		};
 	}
 
-	pi.registerMessageRenderer<MetacogDetails>(CUSTOM_TYPE, (message, { expanded, outputPad }, theme) => {
-		const d = message.details;
-		let text = `${theme.fg("accent", "🦉 metacog")}${d ? ` #${d.count}` : ""}`;
-		if (expanded && typeof message.content === "string") {
-			text += `\n${theme.fg("dim", message.content)}`;
-		}
-		return new Text(text, outputPad, 0);
+	pi.registerEntryRenderer<MetacogDetails>(MARKER_TYPE, (entry, _options, theme) => {
+		const d = entry.data;
+		return new Text(`${theme.fg("accent", "🦉 metacog")}${d ? ` #${d.count}` : ""}`, 0, 0);
 	});
 
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (event.messageType !== "user") return;
 		const messages = ctx.sessionManager.buildSessionProjection().messages;
 		if (!shouldInject(messages)) return;
-		return { message: nextMessage(messages) };
+		const { message, marker } = nextInjection(messages);
+		pi.appendEntry(marker.customType, marker.data);
+		return { message };
 	});
 
 	pi.on("turn_end", async (event) => {
@@ -103,7 +106,10 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 		if (event.outcome !== "completed" || event.toolResults.length === 0) return;
 		const messages = event.context.contextMessages;
 		if (!shouldInject(messages)) return;
-		return { entries: [...event.entries, { type: "custom_message", ...nextMessage(messages) }] };
+		const { message, marker } = nextInjection(messages);
+		return {
+			entries: [...event.entries, { type: "custom", ...marker }, { type: "custom_message", ...message }],
+		};
 	});
 
 	pi.registerCommand("metacog", {
