@@ -23,7 +23,7 @@
  *   /metacog off    → 自動注入を一時停止
  *   /metacog on     → 自動注入を再開
  *
- * 可視化: 注入したメッセージは 🦉 の1行で表示し、展開すると全文を確認できる。
+ * 表示: 注入したメッセージは画面に出さない（`display: false`）。モデルへは送る。
  */
 
 import { readFileSync } from "node:fs";
@@ -79,7 +79,7 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 	function nextMessage(messages: readonly ContextMessage[]) {
 		forceNext = false;
 		const details: MetacogDetails = { count: countInjections(messages) + 1 };
-		return { customType: CUSTOM_TYPE, content: METACOG_PROMPT, display: true, details };
+		return { customType: CUSTOM_TYPE, content: METACOG_PROMPT, display: false, details };
 	}
 
 	pi.registerMessageRenderer<MetacogDetails>(CUSTOM_TYPE, (message, { expanded, outputPad }, theme) => {
