@@ -10,7 +10,6 @@
     "npm:pi-rtk-optimizer",
     "npm:@benvargas/pi-ancestor-discovery",
     "npm:proper-model-prompts",
-    "npm:billion-context",
     "npm:@crazygit/pi-codex-image-gen",
     "git:github.com/michael-denyer/pstack-claude",
     "npm:@ryan_nookpi/pi-extension-headroom",
