@@ -75,7 +75,7 @@
     "-skills/sdd/SKILL.md"
   ],
   "enabledModels": [
-    "github-copilot/gemini-3.8-flash",
+    "github-copilot/gemini-4-hydrogen",
     "github-copilot/gpt-6-luna",
     "github-copilot/gpt-6.1-sol",
     "claude-cli/claude-fable-5-2",
@@ -84,7 +84,7 @@
   ],
   "modelThinkingLevels": {
     "github-copilot/gpt-6-luna": "high",
-    "github-copilot/gemini-3.8-flash": "high"
+    "github-copilot/gemini-4-hydrogen": "high"
   },
   "terminal": {
     "clearOnShrink": false,
