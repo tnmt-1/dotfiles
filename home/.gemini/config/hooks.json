@@ -1,44 +1,4 @@
 {
-  "muxy-notify": {
-    "PostToolUse": [
-      {
-        "hooks": [
-          {
-            "command": "'/Users/tnmt/Library/Application Support/Muxy/hooks/muxy-antigravity-hook.sh' PostToolUse # muxy-notification-hook",
-            "timeout": 10,
-            "type": "command"
-          }
-        ],
-        "matcher": ""
-      }
-    ],
-    "PreInvocation": [
-      {
-        "command": "'/Users/tnmt/Library/Application Support/Muxy/hooks/muxy-antigravity-hook.sh' PreInvocation # muxy-notification-hook",
-        "timeout": 10,
-        "type": "command"
-      }
-    ],
-    "PreToolUse": [
-      {
-        "hooks": [
-          {
-            "command": "'/Users/tnmt/Library/Application Support/Muxy/hooks/muxy-antigravity-hook.sh' PreToolUse # muxy-notification-hook",
-            "timeout": 10,
-            "type": "command"
-          }
-        ],
-        "matcher": ""
-      }
-    ],
-    "Stop": [
-      {
-        "command": "'/Users/tnmt/Library/Application Support/Muxy/hooks/muxy-antigravity-hook.sh' Stop # muxy-notification-hook",
-        "timeout": 10,
-        "type": "command"
-      }
-    ]
-  },
   "japanese-writing": {
     "SessionStart": [
       {
