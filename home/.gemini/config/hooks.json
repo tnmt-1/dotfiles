@@ -147,5 +147,14 @@
         ]
       }
     ]
+  },
+  "meta-cognitive": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "/Users/tnmt/.local/share/mise/shims/bun /Users/tnmt/.agents/hooks/antigravity-metacog-hook.ts",
+        "timeout": 10
+      }
+    ]
   }
 }
