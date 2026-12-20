@@ -2,7 +2,7 @@
   "name": "omp-plugins",
   "private": true,
   "dependencies": {
-    "@codesook/omp-headroom": "github:seenark/omp-headroom",
+    "@codesook/omp-headroom": "github:tnmt-1/omp-headroom",
     "omp-fff": "https://github.com/tnmt-1/omp-fff"
   }
 }

@@ -1,143 +1,123 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
+type Message = Record<string, unknown> & { role: string };
+
+// 会話は、テストが並べたメッセージをそのまま返す
+let conversation: Message[] = [];
+
+mock.module("@oh-my-pi/pi-coding-agent", () => ({
+	buildSessionContext: () => ({ messages: conversation }),
+}));
 mock.module("@oh-my-pi/pi-tui/text/width", () => ({
-	padTo: (text: string) => text,
-	wrap: (text: string) => [text],
+	truncate: (text: string) => text,
 }));
 
-// index.tsが読む@oh-my-pi/pi-tui/text/widthは、ompの外では解決できない。mock.moduleを先に効かせるため、ここで読み込む
-const { default: metaCognitiveHooks } = await import("./index");
+// index.tsが読む@oh-my-pi/*は、ompの外では解決できない。mock.moduleを先に効かせるため、ここで読み込む
+const { default: metaCognitiveHooks, estimateTokens, REINJECT_AFTER_TOKENS } = await import("./index");
 
 type Handler = (event: Record<string, unknown>, ctx: unknown) => unknown;
 
-interface Harness {
-	userPrompt(): Promise<unknown>;
-	continuation(): Promise<unknown>;
-	step(): void;
-	toolCall(toolName: string, input: Record<string, unknown>): Promise<{ block?: boolean; reason?: string } | undefined>;
-	stateTurns(): number[];
+interface Sent {
+	message: { customType: string; details: { count: number } };
+	options: { deliverAs?: string };
 }
 
-function load(): Harness {
+function load() {
 	const handlers = new Map<string, Handler[]>();
-	const states: number[] = [];
+	const commands = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
+	const sent: Sent[] = [];
 	const pi = {
 		on: (event: string, handler: Handler) => handlers.set(event, [...(handlers.get(event) ?? []), handler]),
 		registerMessageRenderer: () => {},
-		registerCommand: () => {},
-		appendEntry: (customType: string, data: { turn: number }) => {
-			if (customType === "metacog-state") states.push(data.turn);
-		},
-		sendMessage: () => {},
-		sendUserMessage: () => {},
+		registerCommand: (name: string, options: { handler: (args: string, ctx: unknown) => Promise<void> }) =>
+			commands.set(name, options.handler),
+		sendMessage: (message: Sent["message"], options: Sent["options"]) => sent.push({ message, options }),
 	};
-	const ctx = {
-		ui: { setStatus: () => {}, notify: () => {} },
-		sessionManager: { getBranch: () => [] },
-	};
-	const emit = async (event: string, payload: Record<string, unknown> = {}) => {
+	const ctx = { ui: { notify: () => {} }, sessionManager: { getEntries: () => [], getLeafId: () => null } };
+	const emit = async (event: string, payload: Record<string, unknown>) => {
 		let result: unknown;
 		for (const handler of handlers.get(event) ?? []) result = (await handler({ type: event, ...payload }, ctx)) ?? result;
 		return result;
 	};
 	metaCognitiveHooks(pi as never);
-	const start = () => emit("before_agent_start", { prompt: "", systemPrompt: ["base"] });
-
 	return {
-		userPrompt: async () => {
-			await emit("input", { text: "依頼", source: "interactive" });
-			return start();
-		},
-		continuation: start,
-		step: () => void emit("turn_start", { turnIndex: 0, timestamp: 0 }),
-		toolCall: (toolName, input) =>
-			emit("tool_call", { toolCallId: "c", toolName, input }) as Promise<{ block?: boolean; reason?: string } | undefined>,
-		stateTurns: () => states,
+		sent,
+		prompt: (reason = "prompt") =>
+			emit("before_agent_start", { reason, prompt: "依頼", systemPrompt: [] }) as Promise<
+				{ message: Sent["message"] } | undefined
+			>,
+		toolTurn: (stopReason = "toolUse") =>
+			emit("turn_end", {
+				turnIndex: 0,
+				message: { role: "assistant", stopReason, content: [] },
+				toolResults: [{ role: "toolResult", content: [] }],
+			}),
+		command: (args: string) => commands.get("metacog")?.(args, ctx),
 	};
 }
 
-let h: Harness;
+const metacog = (count: number): Message => ({ role: "custom", customType: "metacog", content: "…", details: { count } });
+const user = (chars: number): Message => ({ role: "user", content: "あ".repeat(chars) });
+
+let h: ReturnType<typeof load>;
 beforeEach(() => {
+	conversation = [];
 	h = load();
 });
 
-describe("注入", () => {
-	test("1ターン目は、4つの指示の全文をシステムプロンプトではなくメッセージとして加える", async () => {
-		const result = (await h.userPrompt()) as { systemPrompt?: string[]; message?: { content: string } };
-
-		expect(result.systemPrompt).toBeUndefined();
-		for (const heading of ["## 自己点検", "## 影響範囲", "## 変更コスト", "## 応答の姿勢"]) {
-			expect(result.message?.content).toContain(heading);
-		}
+describe("ユーザーの発言の前", () => {
+	test("注入した文が会話になければ入れる", async () => {
+		conversation = [user(10)];
+		expect((await h.prompt())?.message.details.count).toBe(1);
 	});
 
-	test("2ターン目以降のターンの始まりには注入しない", async () => {
-		await h.userPrompt();
-		for (let i = 2; i <= 10; i++) expect(await h.userPrompt()).toBeUndefined();
-	});
-});
-
-describe("ターン数", () => {
-	test("ユーザーの入力がない自動の続きは、ターンに数えない", async () => {
-		await h.userPrompt();
-		await h.continuation();
-		await h.userPrompt();
-
-		expect(h.stateTurns()).toEqual([1, 2]);
+	test("前回の注入から増えた量が閾値に届かなければ入れない", async () => {
+		conversation = [metacog(1), user(REINJECT_AFTER_TOKENS * 4 - 4)];
+		expect(await h.prompt()).toBeUndefined();
 	});
 
-	test("ユーザーの入力を受けない場合（サブエージェントなど）は、始まりをすべてターンに数える", async () => {
-		await h.continuation();
-		await h.continuation();
+	test("閾値を超えたら入れ直し、回数を数え続ける", async () => {
+		conversation = [metacog(1), user(REINJECT_AFTER_TOKENS * 4)];
+		expect((await h.prompt())?.message.details.count).toBe(2);
+	});
 
-		expect(h.stateTurns()).toEqual([1, 2]);
+	test("子エージェントの再開（revive）では入れない", async () => {
+		expect(await h.prompt("revive")).toBeUndefined();
 	});
 });
 
-describe("編集の前の点検", () => {
-	test("ターン内で最初のファイル編集を止め、影響範囲と変更コストの指示を返す", async () => {
-		await h.userPrompt();
-		h.step();
-
-		const result = await h.toolCall("edit", { input: "[src/a.ts#1A2B]\nPUT 1.=1:\n+x", path: "src/a.ts" });
-
-		expect(result?.block).toBe(true);
-		expect(result?.reason).toContain("## 影響範囲");
-		expect(result?.reason).toContain("## 変更コスト");
+describe("作業の途中", () => {
+	test("ツールの結果のあとは、次のリクエストの前（aside）に入れる", async () => {
+		await h.toolTurn();
+		expect(h.sent).toHaveLength(1);
+		expect(h.sent[0].options.deliverAs).toBe("aside");
 	});
 
-	test("同じ応答の中で並べて呼んだ編集も止め、次の応答からは止めない", async () => {
-		await h.userPrompt();
-		h.step();
-		await h.toolCall("edit", { path: "src/a.ts" });
-
-		expect((await h.toolCall("write", { path: "src/b.ts", content: "" }))?.block).toBe(true);
-
-		h.step();
-		expect(await h.toolCall("edit", { path: "src/a.ts" })).toBeUndefined();
+	test("中断したターンでは入れない", async () => {
+		await h.toolTurn("aborted");
+		expect(h.sent).toHaveLength(0);
 	});
+});
 
-	test("自動の続きでは止めず、次のユーザーのターンでは再び止める", async () => {
-		await h.userPrompt();
-		h.step();
-		await h.toolCall("edit", { path: "src/a.ts" });
-		h.step();
-
-		await h.continuation();
-		h.step();
-		expect(await h.toolCall("edit", { path: "src/a.ts" })).toBeUndefined();
-
-		await h.userPrompt();
-		h.step();
-		expect((await h.toolCall("edit", { path: "src/a.ts" }))?.block).toBe(true);
+describe("/metacog", () => {
+	test("offのあいだは入れず、nowは次の確認で1回だけ入れる", async () => {
+		await h.command("off");
+		expect(await h.prompt()).toBeUndefined();
+		await h.command("now");
+		expect(await h.prompt()).toBeDefined();
+		expect(await h.prompt()).toBeUndefined();
 	});
+});
 
-	test("ファイル以外への書き込みと、読み取りは止めない", async () => {
-		await h.userPrompt();
-		h.step();
-
-		expect(await h.toolCall("write", { path: "xd://lsp", content: "{}" })).toBeUndefined();
-		expect(await h.toolCall("write", { path: "local://plan.md", content: "" })).toBeUndefined();
-		expect(await h.toolCall("read", { path: "src/a.ts" })).toBeUndefined();
+describe("見積もり", () => {
+	test("piと同じく文字数÷4で数え、画像は4800文字として数える", () => {
+		const message = {
+			role: "user",
+			content: [
+				{ type: "text", text: "a".repeat(8) },
+				{ type: "image", data: "", mimeType: "image/png" },
+			],
+		};
+		expect(estimateTokens(message as never)).toBe(2 + 1200);
 	});
 });

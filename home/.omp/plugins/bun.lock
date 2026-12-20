@@ -5,7 +5,7 @@
     "": {
       "name": "omp-plugins",
       "dependencies": {
-        "@codesook/omp-headroom": "github:seenark/omp-headroom",
+        "@codesook/omp-headroom": "github:tnmt-1/omp-headroom",
         "omp-fff": "https://github.com/tnmt-1/omp-fff",
       },
     },
@@ -19,7 +19,7 @@
 
     "@babel/types": ["@babel/types@7.29.8", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.7", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg=="],
 
-    "@codesook/omp-headroom": ["@codesook/omp-headroom@github:seenark/omp-headroom#a51505c", { "peerDependencies": { "@oh-my-pi/pi-ai": ">=16.1.7", "@oh-my-pi/pi-coding-agent": ">=16.1.7", "@oh-my-pi/pi-tui": ">=16.1.7" } }, "seenark-omp-headroom-a51505c", "sha512-6AQBMIcVNOumHVeSUp47zC79EH5Z6tjmEnXfDNyzKS1LiM296yyW0UF9kuX+Wh8m2k2b2OvBLEnUqPD6G51vrg=="],
+    "@codesook/omp-headroom": ["@codesook/omp-headroom@github:tnmt-1/omp-headroom#8d5d97c", { "peerDependencies": { "@oh-my-pi/pi-ai": ">=16.1.7", "@oh-my-pi/pi-coding-agent": ">=16.1.7", "@oh-my-pi/pi-tui": ">=16.1.7" } }, "tnmt-1-omp-headroom-8d5d97c", "sha512-Zu8I91NIE4ZG48GcZeiqTl8T6El8i+KC6QTdDhcNFl/qsKRAIwEzgMI+T2YChqNKnMSyigmsVq+G5h4lO6fV+A=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 
@@ -253,7 +253,7 @@
 
     "object-keys": ["object-keys@1.1.1", "", {}, "sha512-NuAESUOUMrlIXOfHKzD6bpPu3tYt3xvjNdRIQ+FeT0lNb4K8WR70CaDxhuNguS2XG+GjkyMwOzsN5ZktImfhLA=="],
 
-    "omp-fff": ["omp-fff@github:tnmt-1/omp-fff#69d234e", { "dependencies": { "@ff-labs/fff-bun": "0.10.5" }, "peerDependencies": { "@oh-my-pi/pi-coding-agent": "*", "@oh-my-pi/pi-tui": "*", "@sinclair/typebox": "*" }, "optionalPeers": ["@oh-my-pi/pi-coding-agent", "@oh-my-pi/pi-tui", "@sinclair/typebox"] }, "tnmt-1-omp-fff-69d234e", "sha512-smxcN2ZrkCdaWMGsheSI8dgTlNrpuXeMuN6XyawWLhR/862KDNENcITWSsM3hyCShBuqhksmo+RBFZAnB1zGVg=="],
+    "omp-fff": ["omp-fff@github:tnmt-1/omp-fff#146d3e7", { "dependencies": { "@ff-labs/fff-bun": "0.10.5" }, "peerDependencies": { "@oh-my-pi/pi-coding-agent": "*", "@oh-my-pi/pi-tui": "*", "@sinclair/typebox": "*" }, "optionalPeers": ["@oh-my-pi/pi-coding-agent", "@oh-my-pi/pi-tui", "@sinclair/typebox"] }, "tnmt-1-omp-fff-146d3e7", "sha512-c6JELhyiM/zU77SrHYOk0rKpQVw0DVtprhNHvSwnnqPA2Akw53SyAI65dW1J+4k/C0Lew3epQcGF/QAropM8pg=="],
 
     "onnxruntime-common": ["onnxruntime-common@1.30.0", "", {}, "sha512-7fdVWjAID1dVhH/G8qK3APARunV4VkBFoCQAP7qp4Wkab0mrorvmc+sqiT+mKXOzDqdjN5j+/Z9nb4gzNPWcyA=="],
 
