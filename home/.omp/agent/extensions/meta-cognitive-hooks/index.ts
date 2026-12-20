@@ -31,7 +31,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { Box, Text } from "@oh-my-pi/pi-tui";
+import { padTo, wrap } from "@oh-my-pi/pi-tui/text/width";
 
 // ════════════════════════════════════════════════════════════════════════
 // Prompt Pool
@@ -103,6 +103,13 @@ ${META_PROMPTS.longTermPerspective}
 const EDIT_TOOLS: Record<string, true> = { edit: true, write: true };
 
 /** edit・writeのうち、ファイルへの書き込みを判定する。xd://・local://などの内部URLへの書き込みは含めない。 */
+/** 左右1桁・上下1行の余白を付け、幅に合わせて折り返したカードの行を作る。bgを渡すと行全体に背景色を付ける。 */
+export function cardRows(lines: readonly string[], width: number, bg?: (text: string) => string): string[] {
+	const inner = Math.max(1, width - 2);
+	const rows = ["", ...lines.flatMap((line) => wrap(line, inner)), ""].map((row) => padTo(` ${row}`, width));
+	return bg ? rows.map(bg) : rows;
+}
+
 function isFileEdit(toolName: string, input: object): boolean {
 	if (!EDIT_TOOLS[toolName]) return false;
 	const paths = [
@@ -186,22 +193,15 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 		CARD_MESSAGE_TYPE,
 		(message, { expanded }, theme) => {
 			const d = message.details;
-			if (!d) return new Text(theme.fg("dim", "🧠 metacog"));
+			if (!d) return { render: (width: number) => cardRows([theme.fg("dim", "🧠 metacog")], width) };
 
-			const box = new Box(1, 1, (text) => theme.bg("customMessageBg", text));
-			box.addChild(
-				new Text(
-					`${theme.fg("accent", "🧠 metacog")} #${d.count} (turn ${d.turn}): ${theme.bold(d.label)}`,
-					0,
-					0,
-				),
-			);
-
+			const lines = [`${theme.fg("accent", "🧠 metacog")} #${d.count} (turn ${d.turn}): ${theme.bold(d.label)}`];
 			if (expanded && typeof message.content === "string") {
-				box.addChild(new Text(theme.fg("dim", message.content), 0, 0));
+				lines.push(...message.content.split("\n").map((line) => theme.fg("dim", line)));
 			}
-
-			return box;
+			return {
+				render: (width: number) => cardRows(lines, width, (text) => theme.bg("customMessageBg", text)),
+			};
 		},
 	);
 

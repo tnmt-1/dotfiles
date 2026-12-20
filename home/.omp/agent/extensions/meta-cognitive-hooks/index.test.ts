@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-mock.module("@oh-my-pi/pi-tui", () => ({
-	Box: class {
-		addChild() {}
-	},
-	Text: class {},
+mock.module("@oh-my-pi/pi-tui/text/width", () => ({
+	padTo: (text: string) => text,
+	wrap: (text: string) => [text],
 }));
 
-// index.tsが読む@oh-my-pi/pi-tuiは、ompの外では解決できない。mock.moduleを先に効かせるため、ここで読み込む
+// index.tsが読む@oh-my-pi/pi-tui/text/widthは、ompの外では解決できない。mock.moduleを先に効かせるため、ここで読み込む
 const { default: metaCognitiveHooks } = await import("./index");
 
 type Handler = (event: Record<string, unknown>, ctx: unknown) => unknown;
