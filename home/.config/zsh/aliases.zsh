@@ -77,6 +77,21 @@ claude() {
   fi
 }
 
+# piから開いたシェルには、piが設定したPI_CODING_AGENT_DIRなどが残る。
+# ompはPI_CODING_AGENT_DIRを自分の設定の場所とみなし、~/.pi/agentのsettings.jsonをconfig.ymlへ移してpiの設定を壊す。
+# そこでPI_で始まる変数を外して起動する。.zshenvで設定し、ompも同じ意味で読むPI_NO_TITLEとPI_CACHE_RETENTIONは残す。
+omp() {
+  local -a unset_args
+  local name
+  for name in ${(k)parameters[(I)PI_*]}; do
+    case $name in
+      PI_NO_TITLE|PI_CACHE_RETENTION) ;;
+      *) unset_args+=(-u "$name") ;;
+    esac
+  done
+  env "${unset_args[@]}" omp "$@"
+}
+
 # --- .aliases の読み込み ---
 if [ -f "$ZDOTDIR/aliases.local.zsh" ]; then
   source "$ZDOTDIR/aliases.local.zsh"
