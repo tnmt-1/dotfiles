@@ -1,91 +1,117 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+/**
+ * omp用の日本語ライティングフック。Claude Code用の~/.agents/hooks/japanese-writing-hook.tsの関数を読み込んで使い、
+ * ここはompの入出力への読み替えだけを持つ。piの~/.pi/agent/japanese-writing/hook.tsと同じ形。
+ * ompはBunで拡張を動かすので、piと違って別プロセスにせず直接読み込む。
+ *
+ * - before_agent_start: 直訳造語の一覧とtextlintの方針をシステムプロンプトへ加える。
+ *   Claude Code・piと同じく、セッションIDで半分のセッションだけに加え、効果を比べる。
+ *   前の回答でためた指摘は、表示しないメッセージでモデルにだけ渡す
+ * - session_stop: 最終回答をnoslopとtextlintで検査し、指摘をためる。書き直しは求めない
+ * - tool_result(write|edit): 書き込んだファイルのnoslopの指摘と、書き換えた行のtextlintの指摘を渡す
+ */
+
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { changedLinesFromToolResult, lintChangedFile } from "./textlint";
+import {
+	buildNgWordsPolicy,
+	buildPromptContext,
+	handleStop,
+	popPending,
+	prefaceEnabled,
+	runNoslop,
+	textlintReport,
+} from "../../../../.agents/hooks/japanese-writing-hook";
+import type { ChangedLines } from "../../../../.agents/hooks/textlint/textlint";
 
-// 直訳造語の辞書はnoslopのユーザー設定にある。idがJAで始まる[[custom]]のnameがNG語、hintが言い換え
-const NOSLOP_CONFIG_PATH = join(homedir(), ".config", "noslop", "config.toml");
-const NG_WORD_RULE_PREFIX = "JA";
+const PENDING_DIR = join(tmpdir(), "omp-writing-hook");
+const CARRY_OVER_TYPE = "japanese-writing-carry-over";
+const WRITE_TOOLS: Record<string, true> = { write: true, edit: true };
+const ADDED_LINE = /^\+(\d+)\|/u;
 
-interface NgWordEntry {
-	word: string;
-	replacement: string;
+function addedLines(diff: unknown): Set<number> {
+	const lines = new Set<number>();
+	if (typeof diff !== "string") return lines;
+	for (const diffLine of diff.split("\n")) {
+		const match = diffLine.match(ADDED_LINE);
+		if (match) lines.add(Number(match[1]));
+	}
+	return lines;
 }
 
-interface NoslopCustomRule {
-	id?: string;
-	name?: string;
-	hint?: string;
+interface EditFileResult {
+	path?: unknown;
+	diff?: unknown;
 }
 
-function loadNgWords(): NgWordEntry[] {
-	let config: { custom?: NoslopCustomRule[] };
-	try {
-		config = Bun.TOML.parse(readFileSync(NOSLOP_CONFIG_PATH, "utf8")) as { custom?: NoslopCustomRule[] };
-	} catch {
-		return [];
+// write/editの結果から、書き換えたファイルと行を取り出す。editの入力にはpathがないので結果から取る。writeはファイル全体を対象にする
+export function changedLinesFromToolResult(
+	toolName: string,
+	details: unknown,
+	input: unknown,
+	cwd: string,
+): Map<string, ChangedLines> {
+	const changed = new Map<string, ChangedLines>();
+	const detail = (details ?? {}) as EditFileResult & { perFileResults?: EditFileResult[]; resolvedPath?: unknown };
+
+	if (toolName === "write") {
+		const inputPath = (input as { path?: unknown } | undefined)?.path;
+		const path =
+			typeof detail.resolvedPath === "string"
+				? detail.resolvedPath
+				: typeof inputPath === "string" && !inputPath.includes("://")
+					? resolve(cwd, inputPath)
+					: undefined;
+		if (path) changed.set(path, "all");
+		return changed;
 	}
 
-	return (config.custom ?? []).flatMap((rule) =>
-		rule.id?.startsWith(NG_WORD_RULE_PREFIX) && rule.name && rule.hint
-			? [{ word: rule.name, replacement: rule.hint }]
-			: [],
-	);
+	if (toolName === "edit") {
+		for (const file of detail.perFileResults ?? [detail]) {
+			if (typeof file.path === "string") changed.set(file.path, addedLines(file.diff));
+		}
+	}
+	return changed;
 }
-
-function buildNgWordsPolicy(entries: NgWordEntry[]): string | undefined {
-	if (entries.length === 0) return undefined;
-	const lines = entries
-		.map((entry) => `- 「${entry.word}」→ ${entry.replacement}`)
-		.join("\n");
-	return `## 直訳造語\n\n次の語は英語の直訳から作った造語なので使わず、右の言い換えを使う。\n\n${lines}\n`;
-}
-
-// textlintでよく指摘され、文で説明できるルールだけを事前に指示する。記号のルールはtextlintの検査に任せる。
-// 弱い表現(ja-no-weak-phrase)はAGENTS.mdの「避ける表現」にあるので入れない
-const TEXTLINT_POLICY = `## 日本語の表記(textlintで検査する)
-
-日本語の文章は、書いたあとにtextlintで検査される。次の書き方は指摘されるので、最初から避ける。
-
-- 「することができる」「することが可能」と書かず、「できる」と書く(冗長な表現)
-- 一文の中で同じ助詞(は、に、が、を)を2回使わない。文を分けるか、言い換える
-- 二重否定(「〜しないわけではない」など)を使わない
-- ら抜き言葉(「見れる」「来れる」など)を使わない
-`;
-
-function runNoslop(args: string[], cwd: string, input?: string): string | undefined {
-	const result = spawnSync("noslop", args, { cwd, input, encoding: "utf8", timeout: 10_000 });
-	if (result.error || result.status !== 0) return undefined;
-	return result.stdout;
-}
-
-const WRITE_TOOLS: Record<string, true> = { write: true, edit: true };
 
 export default function japaneseWritingHooks(pi: ExtensionAPI) {
-	pi.on("before_agent_start", (event) => {
-		const ngWordsPolicy = buildNgWordsPolicy(loadNgWords());
+	// 最終回答の検査が終わる前に次の発言が来たら、検査の終わりを待ってから指摘を取り出す
+	let stopCheck: Promise<void> = Promise.resolve();
+
+	pi.on("before_agent_start", async (event, ctx) => {
+		if (event.reason !== "prompt") return;
+		const sessionId = ctx.sessionManager.getSessionId();
+		await stopCheck;
+		const pending = popPending(PENDING_DIR, sessionId);
+		const policy = prefaceEnabled(sessionId) ? buildPromptContext(await buildNgWordsPolicy()) : undefined;
+		if (!policy && !pending) return;
 		return {
-			systemPrompt: [...event.systemPrompt, ...(ngWordsPolicy ? [ngWordsPolicy] : []), TEXTLINT_POLICY],
+			...(policy ? { systemPrompt: [...event.systemPrompt, policy] } : {}),
+			...(pending ? { message: { customType: CARRY_OVER_TYPE, content: pending, display: false } } : {}),
 		};
+	});
+
+	// 中断した実行ではsession_stopが動かないので、Claude CodeのStopと同じく検査しない
+	pi.on("session_stop", (event, ctx) => {
+		const last = event.last_assistant_message;
+		if (last?.role !== "assistant") return;
+		const text = last.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+		if (!text) return;
+		const input = JSON.stringify({ session_id: ctx.sessionManager.getSessionId(), last_assistant_message: text, cwd: ctx.cwd });
+		// noslopを同期で呼ぶので、session_stopを待たせないよう返したあとで検査を始める。
+		// 検査が失敗したときは、piやClaude Codeと同じく指摘をためずに終える
+		stopCheck = Bun.sleep(0)
+			.then(() => handleStop(input, PENDING_DIR))
+			.catch(() => {});
 	});
 
 	pi.on("tool_result", async (event, ctx) => {
 		if (event.isError || !WRITE_TOOLS[event.toolName]) return;
 
-		// editの入力にはpathがないので、書き換えたファイルはツールの結果から取り出す
 		const changedFiles = changedLinesFromToolResult(event.toolName, event.details, event.input, ctx.cwd);
-		const reports: string[] = [];
-		const textlintReports: string[] = [];
-		for (const [path, changed] of changedFiles) {
-			const report = runNoslop(["hook", "file", path], ctx.cwd)?.trim();
-			if (report) reports.push(report);
-			for (const issue of await lintChangedFile(path, changed, ctx.cwd)) {
-				textlintReports.push(`- ${path}:${issue.line} ${issue.ruleId}: ${issue.message}`);
-			}
-		}
-		if (textlintReports.length > 0) reports.push(`textlintの指摘（今回書き換えた行）:\n${textlintReports.join("\n")}`);
+		const reports = [...changedFiles.keys()].flatMap((path) => runNoslop(["hook", "file", path], ctx.cwd)?.trim() || []);
+		const textlint = await textlintReport(changedFiles, ctx.cwd);
+		if (textlint) reports.push(textlint);
 		if (reports.length === 0) return;
 
 		return { additionalContext: reports.join("\n\n") };

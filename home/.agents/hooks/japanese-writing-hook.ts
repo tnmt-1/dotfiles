@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Claude Code用 日本語ライティングフック。piの ~/.pi/agent/japanese-writing/hook.ts とAntigravityの antigravity-writing-hook.ts も、ここの関数を読み込んで使う。
+ * Claude Code用 日本語ライティングフック。piの ~/.pi/agent/japanese-writing/hook.ts、Antigravityの antigravity-writing-hook.ts、
+ * ompの ~/.omp/agent/extensions/japanese-writing-hooks/index.ts も、ここの関数を読み込んで使う。
  *
  * 文体の方針はAGENTS.md(~/.claude/CLAUDE.md)に書き、このフックは次だけを受け持つ:
  *
