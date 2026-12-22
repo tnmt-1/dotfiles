@@ -2,7 +2,7 @@
   "lastChangelogVersion": "1.10.0",
   "theme": "light/dark",
   "defaultProvider": "claude-cli",
-  "defaultModel": "claude-opus-5-5",
+  "defaultModel": "claude-opus-5-6",
   "defaultThinkingLevel": "high",
   "packages": [
     "npm:@ff-labs/pi-fff",
@@ -79,8 +79,8 @@
     "github-copilot/gpt-6-luna",
     "github-copilot/gpt-6.1-sol",
     "claude-cli/claude-fable-5-2",
-    "claude-cli/claude-opus-5-5",
-    "claude-cli/claude-sonnet-5-5"
+    "claude-cli/claude-opus-5-6",
+    "claude-cli/claude-sonnet-5-6"
   ],
   "modelThinkingLevels": {
     "github-copilot/gpt-6-luna": "high",
