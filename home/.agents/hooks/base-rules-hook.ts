@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * PreToolUseフック。base.mdにあった決まりのうち、機械で判定できるものを止める。
- * 呼び出し元: Claude Codeのsettings.json、Antigravityのhooks.json、piのextensions/base-rules.ts
+ * 呼び出し元: Claude Codeのsettings.json、Antigravityのhooks.json、piのextensions/base-rules.ts、ompのextensions/base-rules.ts
  *
  * - /tmpや$TMPDIRの下を消すrmは、ほかと連結せず、展開済みの絶対パスを指定する
  * - jjのリポジトリではgitを使わない。使うときはコマンドの末尾に`# git: 理由`を書く
@@ -68,7 +68,7 @@ export function checkDecisionId(toolName: string, toolInput: Record<string, unkn
 		const command = String(toolInput.command ?? "");
 		return DOC_COMMAND.test(command) && DECISION_ID.test(command) ? message : undefined;
 	}
-	// MCPのツール名の形式: Claude Codeとpiは`mcp__<server>__<tool>`。Antigravityは`mcp_<server>_<tool>`か`call_mcp_tool`
+	// MCPのツール名の形式: Claude Codeとpiは`mcp__<server>__<tool>`、ompは`mcp__<server>_<tool>`。Antigravityは`mcp_<server>_<tool>`か`call_mcp_tool`
 	if (!/^mcp_|^call_mcp_tool$/u.test(toolName) || /kimeta/iu.test(toolName)) return undefined;
 	const args = JSON.stringify(toolInput);
 	const target = toolName === "call_mcp_tool" ? args : toolName;
