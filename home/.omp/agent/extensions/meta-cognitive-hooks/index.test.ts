@@ -52,6 +52,7 @@ function load() {
 				message: { role: "assistant", stopReason, content: [] },
 				toolResults: [{ role: "toolResult", content: [] }],
 			}),
+		delivered: (message: Message) => emit("message_end", { message }),
 		command: (args: string) => commands.get("metacog")?.(args, ctx),
 	};
 }
@@ -96,6 +97,28 @@ describe("作業の途中", () => {
 	test("中断したターンでは入れない", async () => {
 		await h.toolTurn("aborted");
 		expect(h.sent).toHaveLength(0);
+	});
+
+	test("積んだ文が会話に入るまでは、次のターンでも積まない", async () => {
+		await h.toolTurn();
+		await h.toolTurn();
+		expect(h.sent).toHaveLength(1);
+	});
+
+	test("積んだ文が会話に入ったあとは、閾値を超えたらまた積む", async () => {
+		await h.toolTurn();
+		await h.delivered(user(1));
+		await h.toolTurn();
+		expect(h.sent).toHaveLength(1);
+		await h.delivered(metacog(1));
+		conversation = [metacog(1), user(REINJECT_AFTER_TOKENS * 4)];
+		await h.toolTurn();
+		expect(h.sent.map((s) => s.message.details.count)).toEqual([1, 2]);
+	});
+
+	test("積んだ文がセッションの切り替えで捨てられても、次の発言で入れる", async () => {
+		await h.toolTurn();
+		expect((await h.prompt())?.message.details.count).toBe(1);
 	});
 });
 

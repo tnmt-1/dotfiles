@@ -19,6 +19,7 @@
  * - 作業の途中、ツールの結果が返ってモデルへ次のリクエストを送る前（turn_end）
  *
  * ompのturn_endは記録を返せない。そこで`pi.sendMessage`の`deliverAs: "aside"`を使い、次のリクエストの前に入れる。
+ * ompはturn_endの処理を待たないので、間に合わなければ1ターン遅れて入る。入るまでは次を積まない。
  *
  * コマンド:
  *   /metacog        → 次の確認で注入する
@@ -107,6 +108,9 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 	let enabled = true;
 	let forceNext = false;
 
+	/** asideのキューに積んだ文が、まだ会話に入っていない。 */
+	let queued = false;
+
 	function shouldInject(messages: readonly ContextMessage[]): boolean {
 		if (forceNext) return true;
 		if (!enabled) return false;
@@ -128,7 +132,13 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 		};
 	});
 
+	pi.on("message_end", async (event) => {
+		if (isMetacogMessage(event.message)) queued = false;
+	});
+
 	pi.on("before_agent_start", async (event, ctx) => {
+		// キューの残りは、ここまでに会話へ書き出されているか、セッションの切り替えで捨てられている
+		queued = false;
 		if (event.reason !== "prompt") return;
 		const messages = contextMessages(ctx);
 		if (!shouldInject(messages)) return;
@@ -140,8 +150,10 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 		if (event.toolResults.length === 0) return;
 		// 中断やエラーで止まったターンも入れない。asideは止まっているセッションでは新しいターンを始めてしまう
 		if (event.message.role !== "assistant" || event.message.stopReason !== "toolUse") return;
+		if (queued) return;
 		const messages = contextMessages(ctx);
 		if (!shouldInject(messages)) return;
+		queued = true;
 		pi.sendMessage(nextInjection(messages), { deliverAs: "aside" });
 	});
 
