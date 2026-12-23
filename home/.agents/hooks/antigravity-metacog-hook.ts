@@ -21,7 +21,7 @@ import { dirname, join } from "node:path";
 const PROMPT = readFileSync(join(import.meta.dir, "metacog-prompt.md"), "utf8").trimEnd();
 
 /** piの拡張と同じ値。見積もりもpiのestimateTokensと同じく、文字数÷4で数える。 */
-export const REINJECT_AFTER_TOKENS = 20_000;
+export const REINJECT_AFTER_TOKENS = 40_000;
 
 export interface TranscriptStep {
 	type?: string;
