@@ -69,11 +69,15 @@ claude() {
       ;;
   esac
   local dir
+  local -a opts
   dir=$(command bun "$HOME/.claude/bin/ancestor-skills.ts" "$PWD" 2>/dev/null)
-  if [[ -n "$dir" ]]; then
-    command claude --add-dir="$dir" "$@"
+  [[ -n "$dir" ]] && opts=(--add-dir="$dir")
+  # Ternは複数行の関数をチャットの起動に置き換えないので、ここでTernのチャットとして起動する。
+  # ターミナルの画面で開くときは TERN_TSP=0 claude とする。
+  if [[ -n "$TERN_ACP" && -x "$TERN_ACP" && "$TERN_TSP" != 0 ]]; then
+    command "$TERN_ACP" acp --typed=claude "${opts[@]}" "$@"
   else
-    command claude "$@"
+    command claude "${opts[@]}" "$@"
   fi
 }
 
