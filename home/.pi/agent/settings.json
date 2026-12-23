@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "1.10.0",
+  "lastChangelogVersion": "1.11.0",
   "theme": "light/dark",
   "defaultProvider": "claude-cli",
   "defaultModel": "claude-opus-5-6",
@@ -19,6 +19,7 @@
     "npm:@pi-plugins/claude-cli"
   ],
   "collapseChangelog": true,
+  "quietStartup": true,
   "treeFilterMode": "default",
   "steeringMode": "one-at-a-time",
   "extensions": [
@@ -30,12 +31,6 @@
     "+extensions/base-rules.ts",
     "+extensions/meta-cognitive-hooks.ts"
   ],
-  "permissions": {
-    "*": "allow",
-    "bash": {
-      "rm *": "ask"
-    }
-  },
   "hideThinkingBlock": true,
   "markdown": {
     "mermaid": "final"
@@ -120,7 +115,7 @@
     "{\"source\":\"git:github.com/nicobailon/pi-subagents\",\"scope\":\"user\"}": "0.89.2",
     "{\"source\":\"npm:pi-rtk-optimizer\",\"scope\":\"user\"}": "0.9.0",
     "{\"source\":\"npm:pi-permission-system\",\"scope\":\"user\"}": "0.8.0",
-    "{\"source\":\"npm:proper-model-prompts\",\"scope\":\"user\"}": "0.2.4",
+    "{\"source\":\"npm:proper-model-prompts\",\"scope\":\"user\"}": "0.3.0",
     "{\"source\":\"npm:pi-claude-native\",\"scope\":\"user\"}": "0.9.5",
     "{\"source\":\"npm:pi-claude-relay\",\"scope\":\"user\"}": "0.9.0",
     "{\"source\":\"npm:@pi-plugins/claude-cli\",\"scope\":\"user\"}": "0.4.5"
