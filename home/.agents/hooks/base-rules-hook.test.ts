@@ -28,6 +28,36 @@ describe("/tmpの削除", () => {
 		expect(checkTmpRemoval("rm -rf node_modules")).toBeUndefined();
 		expect(checkTmpRemoval("ls /tmp")).toBeUndefined();
 	});
+
+	test.each([
+		"cat /tmp/a.log; rm tests/batch/test_probe.py",
+		"rm -f src/_probe.py 2>/tmp/err.log; ls",
+		'cp a /tmp/a && rm "$HOME/Library/Application Support/Tern/9.json"',
+		"cd ~/repo && diff a /tmp/a; rm *.tgz",
+		"cat /tmp/a; rm /Users/me/repo/tmp/a",
+	])("/tmpを別の用途で使い、ほかの場所を消すのは通す: %s", (command) => {
+		expect(checkTmpRemoval(command)).toBeUndefined();
+	});
+
+	test.each([
+		"T=/tmp/a; rm -rf $T",
+		'T=/tmp/a; rm -rf "$T"/build',
+		"T=/tmp/a; cd $T && rm -rf build",
+		"cd /tmp/a; (cd /repo && ls); rm -rf build",
+		"find /tmp/a -name x | xargs rm -f",
+		"find /tmp/a -name x -exec rm {} +",
+		"rm $(cat /tmp/list)",
+		"export HOME=/tmp/h; rm -rf ~/x",
+		'ls; rm -rf node_modules "/tmp/a b"',
+		"ls; rm -rf \\\n  /tmp/a",
+	])("消す先が/tmpか、/tmpの可能性があれば止める: %s", (command) => {
+		expect(checkTmpRemoval(command)).toContain("rmは");
+	});
+
+	test("作業フォルダが/tmpの下なら、相対パスの削除も止める", () => {
+		expect(checkTmpRemoval("cat /tmp/a; rm b", "/private/tmp/work")).toContain("単独");
+		expect(checkTmpRemoval("cat /tmp/a; rm b", "/Users/me/repo")).toBeUndefined();
+	});
 });
 
 describe("gitとjj", () => {

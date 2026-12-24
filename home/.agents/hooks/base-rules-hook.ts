@@ -18,6 +18,7 @@ export interface PreToolInput {
 
 const TMP_PATH = /(?:^|[\s'"=])(?:\/private)?\/tmp(?:\/|\b)|\$\{?TMPDIR\b|\/var\/folders\//u;
 const RM = /(?:^|[\s;&|(`])rm\s/u;
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/gu;
 const CHAIN = /;|&&|\|\||\||\n|\$\(|`/u;
 const GIT = /(?:^|[;&|(`]\s*|^\s*)git\s/mu;
 const GIT_REASON = /#\s*git:\s*\S/u;
@@ -28,14 +29,58 @@ const DOC_MCP_TOOL = /notion|pull_request|issue|slack|docs?_|_docs?\b|drive|shee
 // heredocの本文と引用符の中の文字列を消す。文字列として渡しているだけの「rm」や「git」をコマンドと見なさないため
 export function stripLiterals(command: string): string {
 	return command
-		.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/gu, "<<HEREDOC")
+		.replace(HEREDOC, "<<HEREDOC")
 		.replace(/'[^']*'/gu, "''")
 		.replace(/"(?:\\.|[^"\\])*"/gu, '""');
 }
 
-export function checkTmpRemoval(command: string): string | undefined {
+// コマンドを区切りごとに分け、引用符を外した語の並びにする。引用符の中の空白や記号では区切らない
+function splitWords(command: string): string[][] {
+	const quoted: string[] = [];
+	return command
+		.replace(HEREDOC, "<<HEREDOC")
+		.replace(/\\\n/gu, " ")
+		.replace(/\\.|'([^']*)'|"((?:\\.|[^"\\])*)"/gsu, (match, single?: string, double?: string) => {
+			const text = single ?? double;
+			if (text === undefined) return match;
+			quoted.push(text);
+			return `\0${quoted.length - 1}\0`;
+		})
+		.replace(/&?\d*>{1,2}\s*(?:&\d|[^\s;&|()]+)/gu, " ")
+		.split(/[;&|\n()`]/u)
+		.map((segment) =>
+			segment
+				.split(/\s+/u)
+				.filter(Boolean)
+				.map((word) => word.replace(/\0(\d+)\0/gu, (_, index: string) => quoted[Number(index)] ?? "")),
+		);
+}
+
+// rmの消す先が/tmpの下か、その可能性があるかを返す。$HOMEのほかの変数やxargsの引数は、中身が分からないので可能性ありとする
+function mayRemoveTmp(command: string, cwd: string | undefined): boolean {
+	const homeChanged = /\bHOME=/u.test(command);
+	const mayBeTmp = (path: string): boolean => {
+		if (homeChanged && /^~|\$\{?HOME\b/u.test(path)) return true;
+		const rest = path.replace(/^\$(?:HOME\b|\{HOME\})/u, "~");
+		return TMP_PATH.test(rest) || /\$|^\{\}|^-$/u.test(rest);
+	};
+	let cwdMayBeTmp = cwd !== undefined && mayBeTmp(cwd);
+	for (const words of splitWords(command)) {
+		const cd = words.findIndex((word) => word === "cd" || word === "pushd");
+		// サブシェルを抜けると元の場所へ戻るため、一度/tmpへ移ったら、後のcdでは解除しない
+		if (cd >= 0 && words.slice(cd + 1).some(mayBeTmp)) cwdMayBeTmp = true;
+		const rm = words.indexOf("rm");
+		if (rm < 0) continue;
+		if (words.slice(0, rm).includes("xargs")) return true;
+		const targets = words.slice(rm + 1).filter((word) => !word.startsWith("-"));
+		if (targets.some((path) => mayBeTmp(path) || (cwdMayBeTmp && !/^[/~]|^\$\{?HOME\b/u.test(path)))) return true;
+	}
+	return false;
+}
+
+export function checkTmpRemoval(command: string, cwd?: string): string | undefined {
 	const code = stripLiterals(command);
-	if (!RM.test(code) || !TMP_PATH.test(command)) return undefined;
+	if (!RM.test(code) || !TMP_PATH.test(command) || !mayRemoveTmp(command, cwd)) return undefined;
 	if (CHAIN.test(code)) {
 		return "/tmpや$TMPDIRの下を消すrmは、ほかのコマンドと連結せず単独で実行する。";
 	}
@@ -81,7 +126,7 @@ export function findViolation(input: PreToolInput, inJjRepo = isInJjRepo(input.c
 	const toolInput = input.tool_input ?? {};
 	if (toolName === "Bash") {
 		const command = String(toolInput.command ?? "");
-		return checkTmpRemoval(command) ?? checkGit(command, inJjRepo) ?? checkDecisionId(toolName, toolInput);
+		return checkTmpRemoval(command, input.cwd) ?? checkGit(command, inJjRepo) ?? checkDecisionId(toolName, toolInput);
 	}
 	return checkDecisionId(toolName, toolInput);
 }
