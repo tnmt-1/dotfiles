@@ -25,12 +25,13 @@
  *
  * 表示: 注入したメッセージ自体は画面に出さない（`display: false`）。Orcaのチャットは拡張の表示処理を使わず本文をそのまま出すため。
  * 代わりに、モデルへ送らない記録（`pi.appendEntry`）を別に残し、piのターミナルの画面にだけ 🦉 の1行を出す。
+ * RPCで動くpi（Ternのチャットなど）はこの1行を描けないので、状態表示（`setStatus`）で 🦉 と回数を出す。
  */
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type ExtensionAPI, estimateTokens } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, estimateTokens } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
 const METACOG_PROMPT = readFileSync(join(homedir(), ".agents/hooks/metacog-prompt.md"), "utf8").trimEnd();
@@ -68,6 +69,11 @@ function countInjections(messages: readonly ContextMessage[]): number {
 	return messages.filter(isMetacogMessage).length;
 }
 
+function showCount(ctx: ExtensionContext, count: number) {
+	if (ctx.mode !== "rpc") return;
+	ctx.ui.setStatus(CUSTOM_TYPE, count > 0 ? `🦉 metacog #${count}` : undefined);
+}
+
 export default function metaCognitiveHooks(pi: ExtensionAPI) {
 	let enabled = true;
 	let forceNext = false;
@@ -93,21 +99,27 @@ export default function metaCognitiveHooks(pi: ExtensionAPI) {
 		return new Text(`${theme.fg("accent", "🦉 metacog")}${d ? ` #${d.count}` : ""}`, 0, 0);
 	});
 
+	pi.on("session_start", (_event, ctx) => {
+		showCount(ctx, countInjections(ctx.sessionManager.buildSessionProjection().messages));
+	});
+
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (event.messageType !== "user") return;
 		const messages = ctx.sessionManager.buildSessionProjection().messages;
 		if (!shouldInject(messages)) return;
 		const { message, marker } = nextInjection(messages);
 		pi.appendEntry(marker.customType, marker.data);
+		showCount(ctx, marker.data.count);
 		return { message };
 	});
 
-	pi.on("turn_end", async (event) => {
+	pi.on("turn_end", async (event, ctx) => {
 		// ツールの結果がないターンは作業の終わり。ここで入れると余計なリクエストが1回増えるので入れない
 		if (event.outcome !== "completed" || event.toolResults.length === 0) return;
 		const messages = event.context.contextMessages;
 		if (!shouldInject(messages)) return;
 		const { message, marker } = nextInjection(messages);
+		showCount(ctx, marker.data.count);
 		return {
 			entries: [...event.entries, { type: "custom", ...marker }, { type: "custom_message", ...message }],
 		};
