@@ -3,6 +3,7 @@
   "private": true,
   "dependencies": {
     "@codesook/omp-headroom": "github:tnmt-1/omp-headroom",
+    "cc-safety-net": "2.11.1",
     "omp-fff": "https://github.com/tnmt-1/omp-fff"
   }
 }

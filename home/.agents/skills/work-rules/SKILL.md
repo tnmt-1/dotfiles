@@ -9,8 +9,9 @@ description: どの案件でも守る、ユーザーとの作業の決まり。�
 
 ## ワーカーのモデル
 
-- 定型の作業とボットのホームの作業はClaude Haiku（effort medium）、コードと判断の要る作業はClaude Opus（effort high）にする
-- Claude系モデルのワーカー（Haiku・Opus）は、`--agent pi`（pi経由）で起動する。モデルは`claude-haiku-5-5`・`claude-opus-5-6`を指定する。tnmtがClaude Codeに戻すと言ったら、`--agent claude`で起動する（D-1283）
+- モデルとeffortは、`~/.tern/bots/USER.md`の「Workers」の表に従う
+- Claude系は`omp`、Gemini系は`agy`で起動する（D-1338、D-1348）。Ternでの起動の書き方は、各ボットの`bot-orchestrate`スキルにある
+- T3 Codeではompを使えないため、Claude系はpiで起動する（D-1215）
 
 ## PR本文の基準
 
@@ -28,7 +29,7 @@ description: どの案件でも守る、ユーザーとの作業の決まり。�
 
 ## 名前の案
 
-- 名前の案にユーザーが納得しないときは、CodexやAntigravityのワーカーにも案を出させて比べる
+- 名前の案にユーザーが納得しないときは、`agy`のワーカーにも案を出させて比べる
 
 ## 振る舞いの検討
 

@@ -1,0 +1,8 @@
+{
+	"name": "claude-project",
+	"private": true,
+	"type": "module",
+	"omp": {
+		"extensions": ["./index.ts"]
+	}
+}

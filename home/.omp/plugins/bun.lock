@@ -6,6 +6,7 @@
       "name": "omp-plugins",
       "dependencies": {
         "@codesook/omp-headroom": "github:tnmt-1/omp-headroom",
+        "cc-safety-net": "2.11.1",
         "omp-fff": "https://github.com/tnmt-1/omp-fff",
       },
     },
@@ -202,6 +203,8 @@
     "ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
 
     "axe-core": ["axe-core@4.13.0", "", {}, "sha512-UzGt8zg7Ny8djbYMhxl2zuEevVa7r2gJjYY5Lwr1xM7+XU2nd6CkIWFTVcCIbAP63vSz71NaVyyuSk9lHKcy0A=="],
+
+    "cc-safety-net": ["cc-safety-net@2.11.1", "", { "peerDependencies": { "@opencode-ai/plugin": "^1.18.29", "@opencode/plugin": "^2.0.6" }, "optionalPeers": ["@opencode-ai/plugin", "@opencode/plugin"], "bin": { "ccsn": "dist/bin/cc-safety-net.js", "cc-safety-net": "dist/bin/cc-safety-net.js" } }, "sha512-yzvT/H+HwxmlthlL8syenfW/vyQcPXRegEbdv4oaPDvcUydHVLhCchfjXvhsLp5xuz1mhtdm5+4OtzNHIQ5iIA=="],
 
     "chromium-bidi": ["chromium-bidi@16.0.1", "", { "dependencies": { "mitt": "^3.0.1", "zod": "^3.24.1" }, "peerDependencies": { "devtools-protocol": "*" } }, "sha512-J63PGu/9PpeCwLIcKYyzWP6yaVL5pxuBc0shlYCYM8BaAkmlwiQboXO1iNbOgSDbVklEyYFfNEcHD8oOAWacUA=="],
 

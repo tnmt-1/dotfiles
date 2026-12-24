@@ -25,7 +25,6 @@ pitchfork = "latest"
 "npm:lazydsh" = "latest"
 "pipx:pipenv" = "latest"
 terraform = "latest"
-"npm:pi-acp" = "latest"
 
 [settings]
 idiomatic_version_file_enable_tools = ["python", "node"]
