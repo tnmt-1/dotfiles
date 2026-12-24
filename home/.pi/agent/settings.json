@@ -79,7 +79,10 @@
   ],
   "modelThinkingLevels": {
     "github-copilot/gpt-6-luna": "high",
-    "github-copilot/gemini-4-hydrogen": "high"
+    "github-copilot/gemini-4-hydrogen": "high",
+    "claude-cli/claude-opus-5-6": "medium",
+    "claude-cli/claude-fable-5-2": "low",
+    "claude-cli/claude-sonnet-5-6": "high"
   },
   "terminal": {
     "clearOnShrink": false,
