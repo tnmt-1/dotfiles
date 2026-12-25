@@ -27,7 +27,7 @@ import { type ChangedLines, type LintIssue, lintChangedFile, lintProseText } fro
 const NOSLOP_CONFIG_PATH = join(homedir(), ".config", "noslop", "config.toml");
 const NG_WORD_RULE_PREFIX = "JA";
 const JAPANESE_TEXT = /[\u3040-\u30ff\u3400-\u9fff]/u;
-// \u5b9a\u6642\u5b9f\u884c\u306a\u3069\u3067\u8fd4\u3059\u5236\u5fa1\u7528\u306e\u5fdc\u7b54\u3002\u672c\u6587\u3067\u306f\u306a\u3044\u306e\u3067\u691c\u67fb\u3057\u306a\u3044
+// 定時実行などで返す制御用の応答。本文ではないので検査しない
 export const CONTROL_REPLY = /^(?:NO_REPLY|HEARTBEAT_OK|ROUTINE_OK(?:[ \t].*)?)$/u;
 const CLAUDE_PENDING_DIR = join(tmpdir(), "claude-writing-hook");
 const SEPARATOR = "\n\n";
@@ -41,7 +41,7 @@ export function prefaceEnabled(sessionId: string): boolean {
 	return sum % 2 === 0;
 }
 
-// \u6b21\u306e\u30bf\u30fc\u30f3\u3078\u6e21\u3059\u6307\u6458\u3092\u3001\u30bb\u30c3\u30b7\u30e7\u30f3\uff08\u4f1a\u8a71\uff09\u3054\u3068\u306e\u30d5\u30a1\u30a4\u30eb\u306b\u305f\u3081\u308b
+// 次のターンへ渡す指摘を、セッション（会話）ごとのファイルにためる
 function pendingPath(dir: string, sessionId: string): string {
 	return join(dir, `${sessionId.replace(/[^\w-]/gu, "_")}.txt`);
 }
@@ -60,9 +60,9 @@ export function popPending(dir: string, sessionId: string): string | undefined {
 	return text.trim() ? text : undefined;
 }
 
-// \u524d\u306e\u56de\u7b54\u306e\u6307\u6458\u3092\u3001\u6b21\u306e\u30bf\u30fc\u30f3\u3067\u30e2\u30c7\u30eb\u306b\u3060\u3051\u6e21\u3059\u6587\u9762\u306b\u3059\u308b
+// 前の回答の指摘を、次のターンでモデルにだけ渡す文面にする
 export function buildCarryOverContext(issues: string[]): string {
-	return `## \u524d\u306e\u56de\u7b54\u3067\u898b\u3064\u304b\u3063\u305f\u65e5\u672c\u8a9e\u306e\u6307\u6458\n\n\u524d\u306e\u56de\u7b54\u306f\u66f8\u304d\u76f4\u3055\u305a\u3001\u30e6\u30fc\u30b6\u30fc\u306b\u3082\u3053\u306e\u6307\u6458\u306b\u89e6\u308c\u305a\u3001\u3053\u306e\u56de\u7b54\u304b\u3089\u76f4\u3059\u3002\n${issues.map((issue) => `- ${issue}`).join("\n")}`;
+	return `## 前の回答で見つかった日本語の指摘\n\n前の回答は書き直さず、ユーザーにもこの指摘に触れず、この回答から直す。\n${issues.map((issue) => `- ${issue}`).join("\n")}`;
 }
 
 interface NoslopCustomRule {
@@ -241,6 +241,7 @@ const TEXTLINT_POLICY = `## 日本語の表記(textlintで検査する)
 - ら抜き言葉(「見れる」「来れる」など)を使わない
 - 全角文字と半角文字の間にスペースを入れない(「test 環境」ではなく「test環境」)
 - 1文を100字以内にする。長くなったら文を分ける
+- 感嘆符(！)や疑問符(？)を使わない
 - コロンは全角を使わず、半角のコロンと空白で書く(「例: 」)。見出しや、見出し代わりの行の末尾にはコロンを付けない
 `;
 
