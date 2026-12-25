@@ -23,8 +23,8 @@ function skill(dir: string, name: string) {
 
 describe("findAncestorSkills", () => {
 	test("作業ディレクトリの親からホームの手前までのスキルを集め、同じ名前は近い祖先を使う", () => {
-		const cwd = path.join(home, "projects", "cdm", "niwashi");
-		const near = skill(path.join(home, "projects", "cdm"), "nihongo");
+		const cwd = path.join(home, "projects", "org", "app");
+		const near = skill(path.join(home, "projects", "org"), "nihongo");
 		const far = skill(path.join(home, "projects"), "kosshi");
 		skill(path.join(home, "projects"), "nihongo");
 		skill(home, "home-only");

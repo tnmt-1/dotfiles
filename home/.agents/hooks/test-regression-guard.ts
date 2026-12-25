@@ -14,6 +14,9 @@
  * - 満たさなければ retry を立てて、もう1回応答させる。同じ変更に対しては MAX_CONTINUES 回まで。
  *   前回と同じ指摘になったら（失敗を見たうえで報告している）、続けさせずに指摘を表示して終える
  *
+ * 案内文のうち、テストの実行のしかたを書く行は、~/.agents/test-regression-guard.mdがあればその中身に差し替える。
+ * マシンや案件ごとの手順は、このリポジトリの外に置いてそこからリンクする。
+ *
  * 人がテストの前後比較を省くと決めた作業では、そのワークツリーのgitのディレクトリにSKIP_FILEを置く。
  * 置き場所は `git rev-parse --path-format=absolute --git-path test-regression-guard-skip` で分かる。
  * 中身には省く理由を書く。前後比較を求めず、省いたことと理由を表示する。作業が終わったら消す。
@@ -28,10 +31,14 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 const RUNS_FILE = "/tmp/test-failures-runs/runs.tsv";
-const SCRIPT = "~/projects/cdm/.agents/skills/cdm-build/scripts/record_test_failures.sh";
+const DEFAULT_COMMAND_NOTES = [
+	"- 実装前と実装後に、同じコマンドで `record_test_failures.sh <出力ファイル> <テストコマンド>` を実行する",
+	"- テストコマンドは AGENTS.md に従う。全体テストはPRの作成とsquash mergeの前に1回だけ実行する",
+].join("\n");
 // test_failures.sh の code_hash と同じコマンドにする
 const CODE_HASH = "git ls-files -z --cached --others --exclude-standard -- '*.py' | xargs -0 shasum 2>/dev/null | shasum | cut -d' ' -f1";
 const SKIP_FILE = "test-regression-guard-skip";
@@ -131,14 +138,19 @@ function readLines(path: string): string[] {
 	return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((l) => l.trim()) : [];
 }
 
+/** テストの実行のしかたを書く行。ファイルがないときとリンクが切れているときは、汎用の行を返す */
+function commandNotes(): string {
+	const path = join(process.env.HOME ?? homedir(), ".agents", "test-regression-guard.md");
+	return (existsSync(path) && readFileSync(path, "utf8").trim()) || DEFAULT_COMMAND_NOTES;
+}
+
 function instructions(root: string, problem: string): string {
 	return [
 		`[test-regression-guard] ${root} の .py を変更しましたが、テストの前後比較が済んでいません。`,
 		problem,
 		"",
 		"完了と報告する前に、python スキルの「検証と自己修復」の手順で比べてください。",
-		`- 実装前と実装後に、同じコマンドで \`${SCRIPT} <出力ファイル> <テストコマンド>\` を実行する`,
-		"- テストコマンドは AGENTS.md に従う。.cdm-work/related-command.txt があるワークツリーでは、そのコマンド（関連テスト）で比べる。全体テストはPRの作成とsquash mergeの前に1回だけ実行する",
+		commandNotes(),
 		"- 実装後にだけある失敗は、テストを弱めずに直す",
 		"実装前の状態に戻せない、テストを実行できないなどの事情があるときは、比べられなかったことと理由を最終報告に書いてください。",
 	].join("\n");

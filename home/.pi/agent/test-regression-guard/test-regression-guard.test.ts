@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import testRegressionGuard from "../extensions/test-regression-guard";
@@ -41,6 +41,21 @@ async function editAndSettle(root: string): Promise<Settle> {
 	return (await handlers.agent_before_settle({ outcome: "completed" }, ctx)) as Settle;
 }
 
+/** HOMEを空の一時ディレクトリに替え、~/.agentsを用意してからeditAndSettleを呼ぶ */
+async function settleWithHome(setup: (notes: string) => void): Promise<Settle> {
+	const home = mkdtempSync(join(tmpdir(), "test-regression-guard-home-"));
+	dirs.push(home);
+	mkdirSync(join(home, ".agents"));
+	setup(join(home, ".agents", "test-regression-guard.md"));
+	const original = process.env.HOME;
+	process.env.HOME = home;
+	try {
+		return await editAndSettle(makeRepo());
+	} finally {
+		process.env.HOME = original;
+	}
+}
+
 describe("test-regression-guard", () => {
 	test("省く印がなければ、前後比較を求めてもう1回応答させる", async () => {
 		const result = await editAndSettle(makeRepo());
@@ -68,5 +83,21 @@ describe("test-regression-guard", () => {
 		writeFileSync(skipFile(main), "元のリポジトリだけで省く\n");
 		const result = await editAndSettle(worktree);
 		expect(result?.continue).toBe(true);
+	});
+
+	test("~/.agentsに手順のファイルがあれば、案内文の実行のしかたをその中身にする", async () => {
+		const result = await settleWithHome((notes) => writeFileSync(notes, "- この端末の手順で比べる\n"));
+		const content = result?.entries[0].content;
+		expect(content).toContain("- この端末の手順で比べる\n- 実装後にだけある失敗は");
+		expect(content).not.toContain("record_test_failures.sh <出力ファイル>");
+	});
+
+	test.each([
+		["ない", () => {}],
+		["切れたリンク", (notes: string) => symlinkSync(`${notes}.missing`, notes)],
+	])("手順のファイルが%sときは、汎用の実行のしかたを案内する", async (_, setup) => {
+		const result = await settleWithHome(setup);
+		expect(result?.continue).toBe(true);
+		expect(result?.entries[0].content).toContain("`record_test_failures.sh <出力ファイル> <テストコマンド>`");
 	});
 });
