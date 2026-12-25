@@ -4,7 +4,6 @@
  * ompはBunで拡張を動かすので、piと違って別プロセスにせず直接読み込む。
  *
  * - before_agent_start: 直訳造語の一覧とtextlintの方針をシステムプロンプトへ加える。
- *   Claude Code・piと同じく、セッションIDで半分のセッションだけに加え、効果を比べる。
  *   前の回答でためた指摘は、表示しないメッセージでモデルにだけ渡す
  * - session_stop: 最終回答をnoslopとtextlintで検査し、指摘をためる。書き直しは求めない
  * - tool_result(write|edit): 書き込んだファイルのnoslopの指摘と、書き換えた行のtextlintの指摘を渡す
@@ -18,7 +17,6 @@ import {
 	buildPromptContext,
 	handleStop,
 	popPending,
-	prefaceEnabled,
 	runNoslop,
 	textlintReport,
 } from "../../../../.agents/hooks/japanese-writing-hook";
@@ -83,10 +81,8 @@ export default function japaneseWritingHooks(pi: ExtensionAPI) {
 		const sessionId = ctx.sessionManager.getSessionId();
 		await stopCheck;
 		const pending = popPending(PENDING_DIR, sessionId);
-		const policy = prefaceEnabled(sessionId) ? buildPromptContext(await buildNgWordsPolicy()) : undefined;
-		if (!policy && !pending) return;
 		return {
-			...(policy ? { systemPrompt: [...event.systemPrompt, policy] } : {}),
+			systemPrompt: [...event.systemPrompt, buildPromptContext(await buildNgWordsPolicy())],
 			...(pending ? { message: { customType: CARRY_OVER_TYPE, content: pending, display: false } } : {}),
 		};
 	});

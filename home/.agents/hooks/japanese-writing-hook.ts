@@ -8,10 +8,6 @@
  *   bun japanese-writing-hook.ts prompt    # UserPromptSubmit: 直訳造語の一覧とtextlintの方針をコンテキストに注入
  *   bun japanese-writing-hook.ts stop      # Stop: 最終回答をnoslopとtextlintで検査し、重い指摘を次のpromptで渡すためにためる
  *   bun japanese-writing-hook.ts posttool  # PostToolUse(Write|Edit): 書き込んだファイルの指摘をnoslopとtextlintから渡す
- *   bun japanese-writing-hook.ts stats     # 方針の注入ありとなしで、回答の指摘件数を比べる
- *
- * 方針の注入（直訳造語の一覧とtextlintの方針）は、セッションIDで半分のセッションだけに行う。
- * Stopは回答ごとの指摘件数をSTATS_PATHに記録し、statsで注入の効果を比べる。
  *
  * textlintの検査は、隣の textlint/ にある。textlintとプラグインは textlint/node_modules に入れる（cd textlint && bun install）。
  *
@@ -21,7 +17,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { type ChangedLines, type LintIssue, lintChangedFile, lintProseText } from "./textlint/textlint";
 
 const NOSLOP_CONFIG_PATH = join(homedir(), ".config", "noslop", "config.toml");
@@ -31,15 +27,6 @@ const JAPANESE_TEXT = /[\u3040-\u30ff\u3400-\u9fff]/u;
 export const CONTROL_REPLY = /^(?:NO_REPLY|HEARTBEAT_OK|ROUTINE_OK(?:[ \t].*)?)$/u;
 const CLAUDE_PENDING_DIR = join(tmpdir(), "claude-writing-hook");
 const SEPARATOR = "\n\n";
-// テストでは JAPANESE_WRITING_STATS_PATH で保存先を変える
-const STATS_PATH = process.env.JAPANESE_WRITING_STATS_PATH ?? join(homedir(), ".local", "state", "claude-writing-hook", "stats.jsonl");
-
-// 方針の注入の効果を比べるため、セッションIDから注入するかどうかを決める。同じセッションでは常に同じ結果になる
-export function prefaceEnabled(sessionId: string): boolean {
-	let sum = 0;
-	for (const char of sessionId) sum += char.codePointAt(0) ?? 0;
-	return sum % 2 === 0;
-}
 
 // 次のターンへ渡す指摘を、セッション（会話）ごとのファイルにためる
 function pendingPath(dir: string, sessionId: string): string {
@@ -257,10 +244,8 @@ export function promptSubmitContext(raw: string, dir: string, ngWordsPolicy: str
 	} catch {
 		sessionId = undefined;
 	}
-	const hasSession = typeof sessionId === "string" && sessionId !== "";
-	const pending = hasSession ? popPending(dir, sessionId as string) : undefined;
-	const preface = !hasSession || prefaceEnabled(sessionId as string) ? buildPromptContext(ngWordsPolicy) : undefined;
-	return [preface, pending].filter(Boolean).join("\n");
+	const pending = typeof sessionId === "string" && sessionId !== "" ? popPending(dir, sessionId) : undefined;
+	return [buildPromptContext(ngWordsPolicy), pending].filter(Boolean).join("\n");
 }
 
 async function handlePromptSubmit(raw: string): Promise<void> {
@@ -277,7 +262,7 @@ async function handlePromptSubmit(raw: string): Promise<void> {
 
 // Stop: 最終回答を検査し、指摘をセッションごとにためる。書き直しは求めず、何も出力しない（D-0876）。
 // ためた指摘は次のUserPromptSubmitでpromptSubmitContextが渡す
-export async function handleStop(raw: string, dir: string = CLAUDE_PENDING_DIR, statsPath: string = STATS_PATH): Promise<void> {
+export async function handleStop(raw: string, dir: string = CLAUDE_PENDING_DIR): Promise<void> {
 	let input: HookInput;
 	try {
 		input = JSON.parse(raw) as HookInput;
@@ -296,48 +281,11 @@ export async function handleStop(raw: string, dir: string = CLAUDE_PENDING_DIR, 
 				: "";
 	if (!JAPANESE_TEXT.test(text) || CONTROL_REPLY.test(text.trim())) return;
 
-	const noslopIssues = findNoslopIssues(text, input.cwd);
-	const textlintIssues = await lintProseText(text);
-	recordStats(statsPath, {
-		ts: new Date().toISOString(),
-		session: input.session_id,
-		preface: prefaceEnabled(input.session_id),
-		chars: text.length,
-		noslop: noslopIssues.length,
-		textlint: textlintIssues.length,
-	});
-	const issues = [...noslopIssues, ...formatTextlintIssues(textlintIssues)];
+	const issues = [...findNoslopIssues(text, input.cwd), ...formatTextlintIssues(await lintProseText(text))];
 	if (hasUnclosedFence(text)) issues.unshift("コードフェンスが閉じていない");
 	if (issues.length === 0) return;
 
 	pushPending(dir, input.session_id, buildCarryOverContext(issues));
-}
-
-export interface StatsRecord {
-	ts: string;
-	session: string;
-	preface: boolean;
-	chars: number;
-	noslop: number;
-	textlint: number;
-}
-
-function recordStats(path: string, record: StatsRecord): void {
-	mkdirSync(dirname(path), { recursive: true });
-	appendFileSync(path, `${JSON.stringify(record)}\n`);
-}
-
-// 注入ありとなしで、回答数・セッション数・1000字あたりの指摘件数を並べる
-export function summarizeStats(records: StatsRecord[]): string {
-	const rows = [true, false].map((preface) => {
-		const group = records.filter((record) => record.preface === preface);
-		const chars = group.reduce((total, record) => total + record.chars, 0);
-		const per1000 = (key: "noslop" | "textlint") =>
-			chars === 0 ? "-" : ((group.reduce((total, record) => total + record[key], 0) / chars) * 1000).toFixed(2);
-		const sessions = new Set(group.map((record) => record.session)).size;
-		return `${preface ? "注入あり" : "注入なし"}\t${group.length}\t${sessions}\t${per1000("noslop")}\t${per1000("textlint")}`;
-	});
-	return ["群\t回答数\tセッション数\tnoslop/1000字\ttextlint/1000字", ...rows].join("\n");
 }
 
 interface PostToolInput {
@@ -430,11 +378,8 @@ if (import.meta.main) {
 		await handleStop(await Bun.stdin.text());
 	} else if (mode === "posttool") {
 		await handlePostTool(await Bun.stdin.text());
-	} else if (mode === "stats") {
-		const lines = existsSync(STATS_PATH) ? readFileSync(STATS_PATH, "utf8").split("\n").filter(Boolean) : [];
-		console.log(summarizeStats(lines.map((line) => JSON.parse(line) as StatsRecord)));
 	} else {
-		console.error(`unknown mode: ${mode ?? "(none)"} — use "prompt", "stop", "posttool", or "stats"`);
+		console.error(`unknown mode: ${mode ?? "(none)"} — use "prompt", "stop", or "posttool"`);
 		process.exit(1);
 	}
 }

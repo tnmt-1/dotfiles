@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import japaneseWritingHooks from "../extensions/japanese-writing-hooks";
-import { prefaceEnabled, pushPending } from "../../../.agents/hooks/japanese-writing-hook";
+import { pushPending } from "../../../.agents/hooks/japanese-writing-hook";
 import { addedLinesFromPatch, handleStop, PI_PENDING_DIR, piPromptContext } from "./hook";
 
 // ja-no-redundant-expressionが「する事ができる」を冗長な表現として指摘する
@@ -20,17 +20,6 @@ function makeDir(): string {
 afterAll(() => {
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
-
-// 拡張が別プロセスで呼ぶhook.tsも、本番の統計ファイルに書かないようにする
-process.env.JAPANESE_WRITING_STATS_PATH = join(makeDir(), "stats.jsonl");
-const statsPath = () => join(makeDir(), "stats.jsonl");
-
-// 方針を注入する側のセッションID
-function prefaceSessionId(): string {
-	let id = `test-${crypto.randomUUID()}`;
-	while (!prefaceEnabled(id)) id = `test-${crypto.randomUUID()}`;
-	return id;
-}
 
 describe("addedLinesFromPatch", () => {
 	test("追加した行を新しいファイルの行番号で返す", () => {
@@ -77,11 +66,8 @@ describe("piPromptContext", () => {
 		expect(piPromptContext({ session_id: "s2" }, dir, undefined).pending).toBe("前の指摘");
 	});
 
-	test("方針を注入しない側のセッションでは、方針を空にして、ためた指摘だけを渡す", () => {
-		const dir = makeDir();
-		pushPending(dir, "t1", "前の指摘");
-		expect(prefaceEnabled("t1")).toBe(false);
-		expect(piPromptContext({ session_id: "t1" }, dir, "直訳造語の方針")).toEqual({ policy: "", pending: "前の指摘" });
+	test("セッションIDに関係なく方針を返す", () => {
+		expect(piPromptContext({ session_id: "t1" }, makeDir(), "直訳造語の方針").policy).toContain("直訳造語の方針");
 	});
 });
 
@@ -100,7 +86,7 @@ function loadExtension() {
 		sendMessage: mock(() => {}),
 	};
 	japaneseWritingHooks(pi as any);
-	const sessionId = prefaceSessionId();
+	const sessionId = `test-${crypto.randomUUID()}`;
 	const cwd = makeDir();
 	const ctx = { cwd, sessionManager: { getSessionId: () => sessionId }, ui: { notify }, signal: undefined };
 	const emit = async (name: string, event: any) => {
@@ -197,7 +183,7 @@ describe("handleStop と piPromptContext", () => {
 	test("Stopは書き直しを求めず何も出力しない。指摘はセッションごとにため、次の発言で1回だけ渡す", async () => {
 		const dir = makeDir();
 		expect(
-			await handleStop(stopInput("s1", "設定を確認することができます。生値を使って処理します。"), dir, statsPath()),
+			await handleStop(stopInput("s1", "設定を確認することができます。生値を使って処理します。"), dir),
 		).toBeUndefined();
 
 		expect(piPromptContext({ session_id: "s2" }, dir, undefined).pending).toBeUndefined();
@@ -211,7 +197,7 @@ describe("handleStop と piPromptContext", () => {
 	test("指摘がない回答、日本語のない回答、制御応答では何もためない", async () => {
 		const dir = makeDir();
 		for (const text of ["作業を完了しました。変更したファイルはありません。", "Done.", "ROUTINE_OK 朝の点検"]) {
-			await handleStop(stopInput("s1", text), dir, statsPath());
+			await handleStop(stopInput("s1", text), dir);
 		}
 		expect(piPromptContext({ session_id: "s1" }, dir, undefined).pending).toBeUndefined();
 	});
@@ -224,7 +210,7 @@ const REPLY_WITH_TEXTLINT_ISSUES = `確認の結果を報告します。\n\n設�
 describe("返答のtextlint検査", () => {
 	test("Stopは返答をtextlintでも検査し、指摘をルールごとにまとめて次の発言で渡す", async () => {
 		const dir = makeDir();
-		await handleStop(JSON.stringify({ session_id: "t1", last_assistant_message: REPLY_WITH_TEXTLINT_ISSUES }), dir, statsPath());
+		await handleStop(JSON.stringify({ session_id: "t1", last_assistant_message: REPLY_WITH_TEXTLINT_ISSUES }), dir);
 
 		const pending = piPromptContext({ session_id: "t1" }, dir, undefined).pending ?? "";
 		expect(pending).toContain("## 前の回答で見つかった日本語の指摘");

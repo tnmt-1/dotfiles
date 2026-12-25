@@ -9,7 +9,6 @@
  *   bun hook.ts posttool  # tool_result(write|edit): { path, patch?, cwd } → noslopとtextlintの指摘
  *
  * piはNode上で拡張を動かし、textlintはBunの機能を使う。そのため拡張から読み込まず、Bunの別プロセスで動かす。
- * 方針の注入はClaude Codeと同じく、セッションIDで半分のセッションだけに行い、効果を比べる。
  */
 
 import { tmpdir } from "node:os";
@@ -19,7 +18,6 @@ import {
 	buildPromptContext,
 	handleStop as handleSharedStop,
 	popPending,
-	prefaceEnabled,
 	runNoslop,
 	textlintReport,
 } from "../../../.agents/hooks/japanese-writing-hook";
@@ -40,14 +38,14 @@ export function piPromptContext(
 ): PromptOutput {
 	const sessionId = typeof input.session_id === "string" && input.session_id ? input.session_id : undefined;
 	return {
-		policy: !sessionId || prefaceEnabled(sessionId) ? buildPromptContext(ngWordsPolicy) : "",
+		policy: buildPromptContext(ngWordsPolicy),
 		pending: sessionId ? popPending(dir, sessionId) : undefined,
 	};
 }
 
 // 最終回答を検査し、指摘をセッションごとにためる。入力の形はClaude CodeのStopと同じ
-export function handleStop(raw: string, dir: string = PI_PENDING_DIR, statsPath?: string): Promise<void> {
-	return handleSharedStop(raw, dir, statsPath);
+export function handleStop(raw: string, dir: string = PI_PENDING_DIR): Promise<void> {
+	return handleSharedStop(raw, dir);
 }
 
 // unified patch(editの結果のdetails.patch)から、追加した行の番号を新しいファイルの行番号で返す

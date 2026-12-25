@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,9 +8,7 @@ import {
 	formatTextlintIssues,
 	handleStop,
 	mergePostToolContext,
-	prefaceEnabled,
 	promptSubmitContext,
-	summarizeStats,
 	textlintReport,
 } from "./japanese-writing-hook";
 
@@ -100,7 +98,7 @@ describe("handleStop と promptSubmitContext", () => {
 
 	test("Stopは書き直しを求めず何も出力しない。指摘はセッションごとにため、次の発言で1回だけ渡す", async () => {
 		const dir = tempDir();
-		expect(await handleStop(stopInput("s1", "設定を確認することができます。生値を使って処理します。"), dir, join(dir, "stats.jsonl"))).toBeUndefined();
+		expect(await handleStop(stopInput("s1", "設定を確認することができます。生値を使って処理します。"), dir)).toBeUndefined();
 
 		expect(promptSubmitContext(JSON.stringify({ session_id: "s2" }), dir, "## 直訳造語\n")).not.toContain("前の回答");
 		const context = promptSubmitContext(JSON.stringify({ session_id: "s1" }), dir, "## 直訳造語\n");
@@ -114,9 +112,13 @@ describe("handleStop と promptSubmitContext", () => {
 	test("指摘がない回答、日本語のない回答、制御応答では何もためない", async () => {
 		const dir = tempDir();
 		for (const text of ["作業を完了しました。変更したファイルはありません。", "Done.", "ROUTINE_OK 朝の点検"]) {
-			await handleStop(stopInput("s1", text), dir, join(dir, "stats.jsonl"));
+			await handleStop(stopInput("s1", text), dir);
 		}
 		expect(promptSubmitContext(JSON.stringify({ session_id: "s1" }), dir, undefined)).not.toContain("前の回答");
+	});
+
+	test("セッションIDに関係なく方針を注入する", () => {
+		expect(promptSubmitContext(JSON.stringify({ session_id: "t1" }), tempDir(), "## 直訳造語\n")).toContain("## 直訳造語");
 	});
 });
 
@@ -128,7 +130,7 @@ describe("返答のtextlint検査", () => {
 	test("Stopは返答をtextlintでも検査し、指摘をルールごとにまとめて次の発言で渡す", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "jwh-carry-"));
 		dirs.push(dir);
-		await handleStop(JSON.stringify({ session_id: "t1", last_assistant_message: REPLY_WITH_TEXTLINT_ISSUES }), dir, join(dir, "stats.jsonl"));
+		await handleStop(JSON.stringify({ session_id: "t1", last_assistant_message: REPLY_WITH_TEXTLINT_ISSUES }), dir);
 
 		const context = promptSubmitContext(JSON.stringify({ session_id: "t1" }), dir, undefined);
 		expect(context).toContain("## 前の回答で見つかった日本語の指摘");
@@ -168,29 +170,5 @@ describe("textlintの方針", () => {
 		expect(context).not.toContain("弱い表現");
 		expect(context).toContain("1文を100字以内にする");
 		expect(context).toContain("見出し代わりの行の末尾にはコロンを付けない");
-	});
-});
-
-describe("方針の注入の比較", () => {
-	test("注入するかどうかはセッションIDで決まり、しないセッションでもためた指摘は渡す", async () => {
-		expect(prefaceEnabled("s1")).toBe(true);
-		expect(prefaceEnabled("t1")).toBe(false);
-		const dir = mkdtempSync(join(tmpdir(), "jwh-ab-"));
-		dirs.push(dir);
-		expect(promptSubmitContext(JSON.stringify({ session_id: "t1" }), dir, "## 直訳造語\n")).toBe("");
-		expect(promptSubmitContext(JSON.stringify({ session_id: "s1" }), dir, "## 直訳造語\n")).toContain("## 直訳造語");
-	});
-
-	test("Stopは回答ごとの指摘件数を記録し、statsは注入ありとなしを並べる", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "jwh-stats-"));
-		dirs.push(dir);
-		const statsPath = join(dir, "stats.jsonl");
-		await handleStop(JSON.stringify({ session_id: "t1", last_assistant_message: REPLY_WITH_TEXTLINT_ISSUES }), dir, statsPath);
-		const records = readFileSync(statsPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-		expect(records).toHaveLength(1);
-		expect(records[0]).toMatchObject({ session: "t1", preface: false, textlint: 3 });
-		const summary = summarizeStats(records);
-		expect(summary).toContain("注入あり\t0\t0\t-\t-");
-		expect(summary).toMatch(/注入なし\t1\t1\t/u);
 	});
 });
